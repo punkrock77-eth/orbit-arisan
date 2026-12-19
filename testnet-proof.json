@@ -1,0 +1,80 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "contractId": "CCYKS7P5VYHXXIXXS7NGK642F3N6GK6D6MVSRMM4FLUQUSNAPRERCXG6",
+  "circleId": "0",
+  "wasmHash": "67647628d482a3618bb89b42644b473c2696e738a41338005c50da347612e4a1",
+  "tokenSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "accounts": {
+    "organizer": "GAKMHXBCDIJDPF22MMAIXXYXCGL7VLJGFXFPAEOCUDSMCSUDAYD5N6V6",
+    "member2": "GAWQCO5RV7OOR63WDDN43WWOTX4J3TB4V3UIUILLHXC7F5IQSHLNXZOA",
+    "member3": "GB45HT2A4WOE5DJ67OUXURKZ2T5HYRUOWBJNLBQDETAO7BCMHJKIU7WA"
+  },
+  "contributionStroops": "100000000",
+  "txs": {
+    "uploadWasm": "0da553b1eda9d58ca6c7c778feb4defedef40c099e73aeb5f52e9b9c1323d77f",
+    "createContract": "59d2d1437c0e654491f6d558e168384114e16f1b00ee94921c3615989babc5bc",
+    "createCircle": "bac114c3fb01692d033148c4a1bc60b95bf7796421bae5b16e43299d535aeace",
+    "joinMember2": "b1d83f46ea516da5442052e784063e48a90473ccc0ed5fb791b94dca7e2b5b86",
+    "joinMember3": "e7d49bba4e180a870c5fea2d8865a9e2e9aa79bdbcfa1e17eeef144a9cdab378",
+    "start": "1872f7e61e3384d0cff52464416394992c924004d81da741fed1995611e8def8",
+    "contributeOrganizer": "6570e0a8c0f0aab2871477b1a45f73427564954a3d9233495d5cbb36ae0dbd55",
+    "contributeMember2": "ea73ea42eb17524995cb8e09a3f6e66727add69acad3035c717f35c1b13e768c",
+    "contributeMember3": "9f560455448d5e752a382af6189b640d0a67a75bd3d4b3bedbee8e8e59394b2e",
+    "payoutRound0": "3a46236fe714a0799466ed44756860ade507cb325dac8f55a6b37ea5dee12941",
+    "contributeRound1Organizer": "17b67ac97bf88d935942aaa724cf669301867898f77afc98f082e3c4fe305584",
+    "contributeRound1Member2": "cf18d5c2f4d49e03ccb2861f0f1c1d0f0173f831c2588928cc1b0c7f9ab33fe5",
+    "contributeRound1Member3": "4642b161ab63becd750d2e47ec2659c76c9f87224085a86e4bcd2abcaea9ecaa",
+    "payoutRound1": "9260e7ee1c204f2f254f9f62ba6e6db0858ab78932bc4233b937af7b4507a60f",
+    "contributeRound2Organizer": "d582ed26d7e22fcc22943eeed1baa445e598a4fc68e7ed3d5d0e6aaa7094c8e1",
+    "contributeRound2Member2": "3d7739adad5a3fad400fa5f441e189b1f5905356880c7c1a92548b4bea94bc1a",
+    "contributeRound2Member3": "0648b3d49a104b8ddf7cae9f7963b2f13537a56dd0c8a7b657d9d6832dce7c09",
+    "payoutRound2": "91a62bb896c9608c66a41f5a17f8317a21f935360781eb7d102a10c47dc202be"
+  },
+  "explorer": "https://stellar.expert/explorer/testnet/contract/CCYKS7P5VYHXXIXXS7NGK642F3N6GK6D6MVSRMM4FLUQUSNAPRERCXG6",
+  "ranAt": "2026-12-19T02:42:21.250Z",
+  "finalState": {
+    "contribution": "100000000",
+    "current_round": 3,
+    "id": "0",
+    "max_members": 3,
+    "members": [
+      "GAKMHXBCDIJDPF22MMAIXXYXCGL7VLJGFXFPAEOCUDSMCSUDAYD5N6V6",
+      "GAWQCO5RV7OOR63WDDN43WWOTX4J3TB4V3UIUILLHXC7F5IQSHLNXZOA",
+      "GB45HT2A4WOE5DJ67OUXURKZ2T5HYRUOWBJNLBQDETAO7BCMHJKIU7WA"
+    ],
+    "organizer": "GAKMHXBCDIJDPF22MMAIXXYXCGL7VLJGFXFPAEOCUDSMCSUDAYD5N6V6",
+    "round_collected": "0",
+    "round_interval_secs": "604800",
+    "round_paid_count": 0,
+    "round_started_at": "1797648215",
+    "status": "Completed",
+    "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "total_contributed": "900000000",
+    "total_paid_out": "900000000"
+  },
+  "memberStats": {
+    "organizer": {
+      "received_pot": true,
+      "rounds_late": 0,
+      "rounds_missed": 0,
+      "rounds_paid": 3,
+      "total_contributed": "300000000"
+    },
+    "member2": {
+      "received_pot": true,
+      "rounds_late": 0,
+      "rounds_missed": 0,
+      "rounds_paid": 3,
+      "total_contributed": "300000000"
+    },
+    "member3": {
+      "received_pot": true,
+      "rounds_late": 0,
+      "rounds_missed": 0,
+      "rounds_paid": 3,
+      "total_contributed": "300000000"
+    }
+  },
+  "completedAt": "2026-12-19T02:43:37.547Z"
+}

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OrbitArisan — rotating savings circles on Stellar</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b1020; --card:#141b33; --line:#26305a; --txt:#e8ecff; --mut:#9aa6d8; --acc:#ffb347; --ok:#5eeaa0; --bad:#ff7a7a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--txt); }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 2rem; margin: 8px 0 4px; }
+  h1 .orbit { color: var(--acc); }
+  .sub { color: var(--mut); margin: 0 0 24px; line-height: 1.5; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
+  label { display:block; font-size:.82rem; color:var(--mut); margin:10px 0 4px; }
+  input { width:100%; padding:10px 12px; border-radius:9px; border:1px solid var(--line); background:#0d1330; color:var(--txt); font-size:.95rem; }
+  button { margin-top:14px; padding:10px 18px; border:0; border-radius:9px; background:var(--acc); color:#241500; font-weight:700; cursor:pointer; }
+  button.secondary { background:#26305a; color:var(--txt); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:640px){ .row{grid-template-columns:1fr;} }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.82rem; word-break:break-all; }
+  #log { white-space:pre-wrap; font-family:ui-monospace,monospace; font-size:.8rem; line-height:1.55; max-height:320px; overflow:auto; }
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .mut{color:var(--mut)}
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  td { padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:first-child { color:var(--mut); width:190px; }
+  .warn { border-color:#6b4d12; background:#241a05; }
+  th { text-align:left; color:var(--mut); font-weight:600; padding:6px 4px; border-bottom:1px solid var(--line); font-size:.8rem; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:99px; font-size:.72rem; font-weight:700; }
+  .badge.ok { background:#0d2b1a; color:var(--ok); } .badge.acc { background:#2b1d05; color:var(--acc); }
+  .badge.mut { background:#1c2447; color:var(--mut); } .badge.bad { background:#2b0d0d; color:var(--bad); }
+  .stats td:first-child { width:auto; color:var(--txt); }
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="orbit">Orbit</span>Arisan</h1>
+  <p class="sub">
+    Rotating savings circles (<em>arisan</em>) escrowed by a Soroban smart contract on Stellar.
+    Members contribute a fixed amount each round; each round the whole pot goes to the next
+    member in rotation. The organizer never holds the money — the contract does.
+    Running on <strong>Stellar testnet</strong> with test XLM only.
+  </p>
+
+  <div class="card">
+    <h2>1. Your testnet account</h2>
+    <p class="mut" style="margin:0">Connect the Freighter wallet (testnet), or generate a throwaway testnet
+    keypair in your browser (stored only in this browser's local storage — testnet demo only, never use it
+    with real funds), then fund it with Friendbot.</p>
+    <div id="account" class="mono" style="margin-top:12px">No account yet.</div>
+    <button id="btn-freighter">Connect Freighter</button>
+    <button id="btn-account" class="secondary">Generate demo account</button>
+    <button id="btn-fund" class="secondary" disabled>Fund with Friendbot</button>
+    <button id="btn-balance" class="secondary" disabled>Check balance</button>
+  </div>
+
+  <div class="card">
+    <h2>2. Create a circle</h2>
+    <div class="row">
+      <div><label>Contribution per round (XLM)</label><input id="in-contribution" type="number" value="10" min="0.0000001" step="any"></div>
+      <div><label>Max members</label><input id="in-members" type="number" value="3" min="2" max="50"></div>
+      <div><label>Round interval (days)</label><input id="in-days" type="number" value="7" min="0.0001" step="any"></div>
+      <div><label>Contract ID</label><input id="in-contract" class="mono" value="CCYKS7P5VYHXXIXXS7NGK642F3N6GK6D6MVSRMM4FLUQUSNAPRERCXG6"></div>
+    </div>
+    <button id="btn-create" disabled>Create circle</button>
+  </div>
+
+  <div class="card">
+    <h2>3. Join / play a circle</h2>
+    <label>Circle ID</label>
+    <input id="in-circle" type="number" value="0" min="0">
+    <div>
+      <button id="btn-join" disabled>Join</button>
+      <button id="btn-start" disabled>Start (organizer)</button>
+      <button id="btn-contribute" disabled>Contribute this round</button>
+      <button id="btn-payout" disabled>Pay out round</button>
+      <button id="btn-state" class="secondary">Refresh state</button>
+    </div>
+    <div id="state" style="margin-top:14px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Activity log</h2>
+    <div id="log"></div>
+  </div>
+
+  <div class="card warn">
+    <h2>Demo safety</h2>
+    <p class="mut" style="margin:0">Testnet only. The generated secret never leaves your browser, but
+    local storage is not a safe place for real keys — use the Freighter option for anything beyond
+    a throwaway testnet demo.</p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.5.0/dist/stellar-sdk.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@stellar/freighter-api@6.0.2/build/index.min.js"></script>
+<script>
+const { Keypair, Networks, TransactionBuilder, Operation, Address, nativeToScVal, scValToNative, rpc, BASE_FEE } = StellarSdk;
+const RPC_URL = "https://soroban-testnet.stellar.org";
+const PASSPHRASE = Networks.TESTNET;
+const server = new rpc.Server(RPC_URL);
+const $ = (id) => document.getElementById(id);
+const logEl = $("log");
+
+function log(msg, cls = "") {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  logEl.prepend(line);
+}
+
+let keypair = null;        // demo mode
+let freighterAddress = null; // Freighter mode
+const saved = localStorage.getItem("orbit-arisan-testnet-secret");
+if (saved) { try { keypair = Keypair.fromSecret(saved); } catch (_) {} }
+const myAddress = () => freighterAddress || (keypair && keypair.publicKey()) || null;
+// Existing testnet account used only as simulation source for read-only views,
+// so circle state renders before the visitor connects any account.
+const READ_SOURCE = "GAKMHXBCDIJDPF22MMAIXXYXCGL7VLJGFXFPAEOCUDSMCSUDAYD5N6V6";
+renderAccount();
+
+function renderAccount() {
+  const addr = myAddress();
+  $("account").textContent = addr
+    ? `${freighterAddress ? "Freighter" : "Demo account"}: ${addr}`
+    : "No account yet.";
+  for (const id of ["btn-fund","btn-balance","btn-create","btn-join","btn-start","btn-contribute","btn-payout"])
+    $(id).disabled = !addr;
+}
+
+$("btn-freighter").onclick = async () => {
+  try {
+    if (!window.freighterApi) throw new Error("Freighter API failed to load");
+    const conn = await window.freighterApi.isConnected();
+    if (!(conn && (conn.isConnected ?? conn))) throw new Error("Freighter extension not detected — install it or use a demo account");
+    const access = await window.freighterApi.requestAccess();
+    const address = access && (access.address || access.publicKey);
+    if (!address) throw new Error((access && access.error) || "Freighter access denied");
+    freighterAddress = address;
+    renderAccount();
+    log(`Connected Freighter: ${address} (make sure Freighter is set to Testnet)`, "ok");
+  } catch (e) { log(`Freighter connect failed: ${e.message}`, "bad"); }
+};
+
+$("btn-account").onclick = () => {
+  freighterAddress = null;
+  keypair = Keypair.random();
+  localStorage.setItem("orbit-arisan-testnet-secret", keypair.secret());
+  renderAccount();
+  log(`Generated testnet account ${keypair.publicKey()}`);
+};
+
+$("btn-fund").onclick = async () => {
+  log("Requesting Friendbot funding…");
+  const res = await fetch(`https://friendbot.stellar.org?addr=${myAddress()}`);
+  const body = await res.json().catch(() => ({}));
+  if (res.ok) log(`Funded. Tx: ${body.hash || "(see explorer)"}`, "ok");
+  else log(`Friendbot: ${body.detail || res.status} (account may already be funded)`, "bad");
+};
+
+$("btn-balance").onclick = async () => {
+  try {
+    const acct = await server.getAccount(myAddress());
+    log(`Account sequence ${acct.sequenceNumber()} — use stellar.expert/explorer/testnet for balances.`);
+  } catch (e) { log(`Balance check failed: ${e.message} (fund the account first)`, "bad"); }
+};
+
+async function nativeTokenId() {
+  // Native XLM Stellar Asset Contract id on testnet, derived from the asset.
+  return StellarSdk.Asset.native().contractId(PASSPHRASE);
+}
+
+async function invoke(fn, args, { simulateOnly = false } = {}) {
+  const contractId = $("in-contract").value.trim();
+  if (!contractId) throw new Error("Set the Contract ID first (deploy the contract, see README).");
+  const source = myAddress() || (simulateOnly ? READ_SOURCE : null);
+  if (!source) throw new Error("Connect Freighter or generate a demo account first.");
+  const account = await server.getAccount(source);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.invokeContractFunction({ contract: contractId, function: fn, args }))
+    .setTimeout(120)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`Simulation failed: ${sim.error}`);
+  if (simulateOnly) return scValToNative(sim.result.retval);
+  let prepared = rpc.assembleTransaction(tx, sim).build();
+  if (freighterAddress) {
+    const signed = await window.freighterApi.signTransaction(prepared.toXDR(), {
+      networkPassphrase: PASSPHRASE, address: freighterAddress,
+    });
+    const xdr = signed && (signed.signedTxXdr || signed.signedTransaction);
+    if (!xdr) throw new Error((signed && signed.error) || "Freighter signing cancelled");
+    prepared = TransactionBuilder.fromXDR(xdr, PASSPHRASE);
+  } else {
+    prepared.sign(keypair);
+  }
+  const sent = await server.sendTransaction(prepared);
+  if (sent.status === "ERROR") throw new Error(`Send failed: ${JSON.stringify(sent.errorResult)}`);
+  log(`Tx submitted: ${sent.hash}`);
+  for (let i = 0; i < 30; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    const got = await server.getTransaction(sent.hash);
+    if (got.status === "SUCCESS") {
+      log(`Tx confirmed: ${sent.hash}`, "ok");
+      return got.returnValue ? scValToNative(got.returnValue) : null;
+    }
+    if (got.status === "FAILED") throw new Error(`Tx failed on-chain: ${sent.hash}`);
+  }
+  throw new Error("Timed out waiting for confirmation.");
+}
+
+const addr = (a) => new Address(a).toScVal();
+const u64 = (n) => nativeToScVal(BigInt(n), { type: "u64" });
+const u32 = (n) => nativeToScVal(Number(n), { type: "u32" });
+const i128 = (n) => nativeToScVal(BigInt(n), { type: "i128" });
+const circleId = () => $("in-circle").value;
+
+async function guard(label, fn) {
+  try { log(`${label}…`); const out = await fn(); log(`${label} done${out !== null && out !== undefined ? `: ${JSON.stringify(out, (_, v) => typeof v === "bigint" ? v.toString() : v)}` : ""}`, "ok"); return out; }
+  catch (e) { log(`${label} failed: ${e.message}`, "bad"); }
+}
+
+$("btn-create").onclick = () => guard("Create circle", async () => {
+  const stroops = BigInt(Math.round(parseFloat($("in-contribution").value) * 1e7));
+  const secs = BigInt(Math.max(1, Math.round(parseFloat($("in-days").value) * 86400)));
+  const id = await invoke("create_circle", [
+    addr(myAddress()), addr(await nativeTokenId()), i128(stroops),
+    u32($("in-members").value), u64(secs),
+  ]);
+  $("in-circle").value = id;
+  return `circle id ${id}`;
+});
+
+$("btn-join").onclick = () => guard("Join", () =>
+  invoke("join", [u64(circleId()), addr(myAddress())]));
+$("btn-start").onclick = () => guard("Start", () =>
+  invoke("start_circle", [u64(circleId()), addr(myAddress())]));
+$("btn-contribute").onclick = () => guard("Contribute", () =>
+  invoke("contribute", [u64(circleId()), addr(myAddress())]));
+$("btn-payout").onclick = () => guard("Payout", () =>
+  invoke("payout_round", [u64(circleId())]));
+
+async function refreshState() {
+  const c = await invoke("get_circle", [u64(circleId())], { simulateOnly: true });
+  const status = ["Open", "Active", "Completed", "Cancelled"][Number(c.status)] ?? c.status;
+  const xlm = (s) => `${(Number(BigInt(s)) / 1e7).toLocaleString()} XLM`;
+  const round = Number(c.current_round);
+  const roundLabel = status === "Completed"
+    ? `All ${c.members.length} rounds complete`
+    : status === "Active" ? `${round + 1} of ${c.members.length}` : "Not started";
+  const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+  const stats = await Promise.all(c.members.map((m) =>
+    invoke("get_member_stats", [u64(circleId()), addr(m)], { simulateOnly: true })));
+  const paidNow = status === "Active"
+    ? await Promise.all(c.members.map((m) =>
+        invoke("has_paid", [u64(circleId()), u32(round), addr(m)], { simulateOnly: true })))
+    : c.members.map(() => null);
+  const rows = c.members.map((m, i) => {
+    const st = stats[i];
+    const decided = Number(st.rounds_paid) + Number(st.rounds_missed);
+    const rep = decided ? `${Math.round((Number(st.rounds_paid) / decided) * 100)}%` : "—";
+    const badges = [
+      i === 0 ? '<span class="badge mut">organizer</span>' : "",
+      status === "Active" && i === round ? '<span class="badge acc">next pot</span>' : "",
+      st.received_pot ? '<span class="badge ok">pot received</span>' : "",
+      paidNow[i] === true ? '<span class="badge ok">paid this round</span>' : "",
+      paidNow[i] === false ? '<span class="badge bad">not paid yet</span>' : "",
+    ].join(" ");
+    return `<tr><td class="mono" title="${m}">${i + 1}. ${short(m)} ${badges}</td>
+      <td>${st.rounds_paid}</td><td>${st.rounds_late}</td><td>${st.rounds_missed}</td>
+      <td>${xlm(st.total_contributed)}</td><td><strong>${rep}</strong></td></tr>`;
+  }).join("");
+  $("state").innerHTML = `<table>
+    <tr><td>Status</td><td><span class="badge ${status === "Completed" ? "ok" : status === "Active" ? "acc" : "mut"}">${status}</span></td></tr>
+    <tr><td>Organizer</td><td class="mono">${c.organizer}</td></tr>
+    <tr><td>Contribution / round</td><td>${xlm(c.contribution)} (pot ${xlm(BigInt(c.contribution) * BigInt(c.members.length))})</td></tr>
+    <tr><td>Members</td><td>${c.members.length} / ${c.max_members} — join order is payout order</td></tr>
+    <tr><td>Current round</td><td>${roundLabel}</td></tr>
+    <tr><td>Collected this round</td><td>${xlm(c.round_collected)} (${c.round_paid_count} paid)</td></tr>
+    <tr><td>Total contributed / paid out</td><td>${xlm(c.total_contributed)} / ${xlm(c.total_paid_out)}</td></tr>
+  </table>
+  <h3 style="margin:16px 0 6px;font-size:.95rem">Member reputation (on-chain)</h3>
+  <table class="stats">
+    <tr><th>Member</th><th>Rounds paid</th><th>Late</th><th>Missed</th><th>Contributed</th><th>On-time record</th></tr>
+    ${rows}
+  </table>`;
+  return `circle ${circleId()}: ${status}, round ${roundLabel}`;
+}
+
+$("btn-state").onclick = () => guard("Refresh state", refreshState);
+
+log("OrbitArisan testnet demo ready.");
+refreshState().then((m) => log(m, "ok")).catch((e) => log(`Initial state load failed: ${e.message}`, "bad"));
+</script>
+</body>
+</html>
