@@ -201,3 +201,57 @@ fn invalid_circle_parameters_rejected() {
     );
     assert_eq!(f.client.circle_count(), 0);
 }
+
+#[test]
+fn oversized_parameters_rejected() {
+    // Regression: unbounded interval/contribution could overflow deadline
+    // and accounting arithmetic and lock escrowed funds.
+    let f = setup();
+    assert_eq!(
+        f.client.try_create_circle(
+            &f.organizer,
+            &f.token_address,
+            &(MAX_CONTRIBUTION + 1),
+            &3,
+            &INTERVAL
+        ),
+        Err(Ok(Error::InvalidContribution))
+    );
+    assert_eq!(
+        f.client.try_create_circle(
+            &f.organizer,
+            &f.token_address,
+            &CONTRIBUTION,
+            &3,
+            &(MAX_ROUND_INTERVAL_SECS + 1)
+        ),
+        Err(Ok(Error::InvalidInterval))
+    );
+    // Boundary values are accepted.
+    f.client.create_circle(
+        &f.organizer,
+        &f.token_address,
+        &MAX_CONTRIBUTION,
+        &3,
+        &MAX_ROUND_INTERVAL_SECS,
+    );
+    assert_eq!(f.client.circle_count(), 1);
+}
+
+#[test]
+fn empty_pot_does_not_mark_received_pot() {
+    // Regression: a deadline payout with zero collected must not mark the
+    // recipient as having received a pot in the reputation record.
+    let f = setup();
+    let id = started_circle(&f);
+    f.env.ledger().set_timestamp(1_700_000_000 + INTERVAL + 1);
+    let recipient = f.client.payout_round(&id);
+    assert_eq!(recipient, f.members[0]);
+    assert_eq!(f.token.balance(&f.members[0]), 1_000);
+    let stats = f.client.get_member_stats(&id, &f.members[0]);
+    assert!(!stats.received_pot);
+    assert_eq!(stats.rounds_missed, 1);
+    let circle = f.client.get_circle(&id);
+    assert_eq!(circle.total_paid_out, 0);
+    assert_eq!(circle.current_round, 1);
+}

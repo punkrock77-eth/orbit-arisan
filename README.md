@@ -4,6 +4,10 @@
 
 Built for Stellar Hacks: Full Orbit (DoraHacks), December 2026. Testnet demo — no real funds.
 
+**Live demo:** https://punkrock77-eth.github.io/orbit-arisan/ (defaults to the v2 testnet contract, circle 0)
+**Demo video (84s):** [docs/demo.mp4](docs/demo.mp4)
+**License:** MIT (see [LICENSE](LICENSE))
+
 ## The problem
 
 *Arisan* is one of the most popular savings mechanisms in Indonesia: a group of
@@ -114,7 +118,7 @@ and fund it with Friendbot. **Testnet only.**
 
 ![OrbitArisan demo UI showing the completed testnet circle and member reputation table](docs/screenshot.png)
 
-## Testnet proof
+## Testnet proof (v1, 19 Dec 2026)
 
 Deployed and exercised on Stellar testnet on 19 Dec 2026
 (full machine-readable proof in [`testnet-proof.json`](testnet-proof.json)):
@@ -145,6 +149,59 @@ The circle ran to completion on-chain: final state `status: Completed`,
 finished with `rounds_paid: 3`, `rounds_late: 0`, `rounds_missed: 0` and
 `received_pot: true` in `get_member_stats`. All 18 transactions above were
 verified successful on Horizon testnet (ledgers 6324888–6324912).
+
+## Hardening pass (v2, 21 Dec 2026) — what changed and why
+
+After a self-audit during the hackathon window we fixed five issues and
+redeployed. The v1 contract and its 18-transaction proof above are kept
+unchanged; v2 is a separate deployment so both can be verified honestly.
+
+- **Storage TTL extension on every write** (`save_circle`, `save_stats`,
+  contribution records, instance). Arisan circles run for months; without
+  `extend_ttl`, persistent entries can be archived mid-circle and escrow
+  state becomes unreachable until restored. Each write now extends entry
+  lifetime to ~90 days.
+- **Overflow bounds**: `round_interval_secs` is capped at 366 days and
+  `contribution` at 10^18 smallest units, deadline math uses
+  `saturating_add`, and accounting uses `checked_add`. Previously a huge
+  interval could overflow `round_started_at + interval` and panic every
+  later contribute/payout, locking funds.
+- **Checks-effects-interactions**: `contribute` and `payout_round` now
+  persist all accounting before the external token transfer, so state can
+  never claim a payment that did not arrive (a failed transfer rolls the
+  whole invocation back).
+- **Honest `received_pot`**: an empty deadline payout (nobody contributed)
+  no longer marks the recipient as having received a pot, because that flag
+  is part of the on-chain reputation record.
+- **LICENSE (MIT) added**, plus a hosted live demo and demo video so judges
+  can confirm the working product without building anything.
+
+Unit tests grew from 6 to 8 (new regression tests:
+`oversized_parameters_rejected`, `empty_pot_does_not_mark_received_pot`);
+`cargo test` passes 8/8.
+
+### v2 testnet proof
+
+- Contract ID: `CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO`
+- Explorer: https://stellar.expert/explorer/testnet/contract/CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO
+- Wasm hash: `fdad052798b4b4dbd6b3746388e2d7e8795ba219cc6a9c73e444e1eb89d5c192`
+- Demo circle 0 completed again end-to-end: 90 XLM contributed, 90 XLM paid
+  out, every member `rounds_paid: 3, rounds_late: 0, rounds_missed: 0,
+  received_pot: true` (machine-readable proof in
+  [`testnet-proof.json`](testnet-proof.json); v1 proof preserved in
+  [`testnet-proof-v1.json`](testnet-proof-v1.json)).
+
+| Step | Transaction |
+|---|---|
+| Upload Wasm | `4a8c19d14fb13953cd62d19f96ca5ad94b7ba627ba4873c6664147ca13615130` |
+| Create contract | `e8b89245d1723023ac38ac0d55b6cc771272fbdd25d9dd931248b698225272e1` |
+| Create circle | `f1ad8833a101b655aa129d1bb358a7ab14763f4a0d54a90f8209d62e05954b9c` |
+| Join (member 2 / member 3) | `853179c87753254f7e381b050f89888cb77b1ed6461d9e7a66f4f543035ac82b` / `6f893d1aa3834bd021052b6f265e95875f0479556d82c5814a61ded6fedefd25` |
+| Start circle | `ce48d49f6b614437e8af1f7d61f2c638235b1fe0c9fd4908f41c38639293152f` |
+| Payout round 0 | `868ce856f800110428c144d0a07690ab91ec45aaf7c4e88a628f91664ad09835` |
+| Payout round 1 | `cdb946c5b7dd43a7d3cd3aef34f230b52d9742ed0bf37de6e526518d4bf7dfdc` |
+| Payout round 2 | `61ffc5ff08bc68dfd9556ce190f2ca0ec599105601ba5591fab345c584826d3a` |
+
 
 ## Roadmap
 

@@ -100,6 +100,20 @@ pub enum Error {
 }
 
 const MAX_MEMBERS_LIMIT: u32 = 50;
+/// Upper bound on a round interval (366 days). Without it, a huge interval
+/// could overflow `round_started_at + round_interval_secs` and panic every
+/// later contribute/payout call, locking escrowed funds.
+const MAX_ROUND_INTERVAL_SECS: u64 = 366 * 24 * 60 * 60;
+/// Upper bound on a single contribution (10^18 smallest units; for XLM that
+/// is 10^11 XLM in stroops, above total supply). With at most 50 members the
+/// pot and running totals stay far from i128 overflow.
+const MAX_CONTRIBUTION: i128 = 1_000_000_000_000_000_000;
+/// Persistent-entry TTL management. Arisan circles run for months, so every
+/// write extends the entry lifetime well past a monthly round; without this
+/// an entry can be archived mid-circle and the escrow state becomes
+/// unreachable until restored. ~17,280 ledgers/day at 5s close time.
+const TTL_THRESHOLD_LEDGERS: u32 = 30 * 17_280;
+const TTL_EXTEND_TO_LEDGERS: u32 = 90 * 17_280;
 
 #[contractevent]
 pub struct CircleCreated {
@@ -166,13 +180,13 @@ impl OrbitArisan {
         round_interval_secs: u64,
     ) -> Result<u64, Error> {
         organizer.require_auth();
-        if contribution <= 0 {
+        if contribution <= 0 || contribution > MAX_CONTRIBUTION {
             return Err(Error::InvalidContribution);
         }
         if !(2..=MAX_MEMBERS_LIMIT).contains(&max_members) {
             return Err(Error::InvalidMemberCount);
         }
-        if round_interval_secs == 0 {
+        if round_interval_secs == 0 || round_interval_secs > MAX_ROUND_INTERVAL_SECS {
             return Err(Error::InvalidInterval);
         }
 
@@ -184,6 +198,9 @@ impl OrbitArisan {
         env.storage()
             .instance()
             .set(&DataKey::CircleCount, &(id + 1));
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
 
         let mut members = Vec::new(&env);
         members.push_back(organizer.clone());
@@ -296,15 +313,12 @@ impl OrbitArisan {
         }
 
         let now = env.ledger().timestamp();
-        let late = now > circle.round_started_at + circle.round_interval_secs;
+        let late = now > circle.round_started_at.saturating_add(circle.round_interval_secs);
 
-        let token_client = token::Client::new(&env, &circle.token);
-        token_client.transfer(
-            &member,
-            &env.current_contract_address(),
-            &circle.contribution,
-        );
-
+        // Checks-effects-interactions: record the payment and update all
+        // accounting before the external token transfer. If the transfer
+        // fails the whole invocation rolls back, so state can never claim a
+        // payment that did not arrive.
         env.storage().persistent().set(
             &key,
             &ContributionRecord {
@@ -313,19 +327,40 @@ impl OrbitArisan {
                 late,
             },
         );
+        env.storage().persistent().extend_ttl(
+            &key,
+            TTL_THRESHOLD_LEDGERS,
+            TTL_EXTEND_TO_LEDGERS,
+        );
 
         let mut stats = Self::load_stats(&env, circle_id, &member);
         stats.rounds_paid += 1;
         if late {
             stats.rounds_late += 1;
         }
-        stats.total_contributed += circle.contribution;
+        stats.total_contributed = stats
+            .total_contributed
+            .checked_add(circle.contribution)
+            .ok_or(Error::InvalidContribution)?;
         Self::save_stats(&env, circle_id, &member, &stats);
 
-        circle.round_collected += circle.contribution;
+        circle.round_collected = circle
+            .round_collected
+            .checked_add(circle.contribution)
+            .ok_or(Error::InvalidContribution)?;
         circle.round_paid_count += 1;
-        circle.total_contributed += circle.contribution;
+        circle.total_contributed = circle
+            .total_contributed
+            .checked_add(circle.contribution)
+            .ok_or(Error::InvalidContribution)?;
         Self::save_circle(&env, &circle);
+
+        let token_client = token::Client::new(&env, &circle.token);
+        token_client.transfer(
+            &member,
+            &env.current_contract_address(),
+            &circle.contribution,
+        );
 
         ContributionPaid {
             circle_id,
@@ -351,7 +386,7 @@ impl OrbitArisan {
         }
         let now = env.ledger().timestamp();
         let everyone_paid = circle.round_paid_count >= circle.members.len();
-        let deadline_passed = now >= circle.round_started_at + circle.round_interval_secs;
+        let deadline_passed = now >= circle.round_started_at.saturating_add(circle.round_interval_secs);
         if !everyone_paid && !deadline_passed {
             return Err(Error::RoundNotReady);
         }
@@ -373,16 +408,23 @@ impl OrbitArisan {
             .get(circle.current_round)
             .ok_or(Error::CircleNotActive)?;
         let pot = circle.round_collected;
+
+        // Checks-effects-interactions: advance the round and persist all
+        // accounting before releasing funds. received_pot is only set when
+        // a real pot was paid; an empty round (nobody contributed before
+        // the deadline) must not mark the recipient as having received one,
+        // because this flag is part of the on-chain reputation record.
         if pot > 0 {
-            let token_client = token::Client::new(&env, &circle.token);
-            token_client.transfer(&env.current_contract_address(), &recipient, &pot);
+            let mut stats = Self::load_stats(&env, circle_id, &recipient);
+            stats.received_pot = true;
+            Self::save_stats(&env, circle_id, &recipient, &stats);
         }
 
-        let mut stats = Self::load_stats(&env, circle_id, &recipient);
-        stats.received_pot = true;
-        Self::save_stats(&env, circle_id, &recipient, &stats);
-
-        circle.total_paid_out += pot;
+        circle.total_paid_out = circle
+            .total_paid_out
+            .checked_add(pot)
+            .ok_or(Error::InvalidContribution)?;
+        let paid_round = circle.current_round;
         circle.current_round += 1;
         circle.round_collected = 0;
         circle.round_paid_count = 0;
@@ -392,9 +434,14 @@ impl OrbitArisan {
         }
         Self::save_circle(&env, &circle);
 
+        if pot > 0 {
+            let token_client = token::Client::new(&env, &circle.token);
+            token_client.transfer(&env.current_contract_address(), &recipient, &pot);
+        }
+
         RoundPaidOut {
             circle_id,
-            round: circle.current_round - 1,
+            round: paid_round,
             recipient: recipient.clone(),
             pot,
         }
@@ -451,9 +498,11 @@ impl OrbitArisan {
     }
 
     fn save_circle(env: &Env, circle: &Circle) {
+        let key = DataKey::Circle(circle.id);
+        env.storage().persistent().set(&key, circle);
         env.storage()
             .persistent()
-            .set(&DataKey::Circle(circle.id), circle);
+            .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
     }
 
     fn load_stats(env: &Env, circle_id: u64, member: &Address) -> MemberStats {
@@ -470,9 +519,11 @@ impl OrbitArisan {
     }
 
     fn save_stats(env: &Env, circle_id: u64, member: &Address, stats: &MemberStats) {
+        let key = DataKey::Stats(circle_id, member.clone());
+        env.storage().persistent().set(&key, stats);
         env.storage()
             .persistent()
-            .set(&DataKey::Stats(circle_id, member.clone()), stats);
+            .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
     }
 }
 
