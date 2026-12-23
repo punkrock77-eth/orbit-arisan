@@ -8,6 +8,8 @@ Built for Stellar Hacks: Full Orbit (DoraHacks), December 2026. Testnet demo —
 **Demo video (84s):** [docs/demo.mp4](docs/demo.mp4)
 **License:** MIT (see [LICENSE](LICENSE))
 
+Note on the name: another testnet project also calls itself OrbitArisan (claimable balances + keeper agent). This submission is independent and different in mechanism: funds are escrowed by a Soroban contract (`CDBAFI6D…KTO`), payout is permissionless (`payout_round` by anyone, pot only to the next member in rotation), and there is no keeper holding or releasing funds. Same arisan idea, different trust model.
+
 ## The problem
 
 *Arisan* is one of the most popular savings mechanisms in Indonesia: a group of
@@ -156,7 +158,7 @@ After a self-audit during the hackathon window we fixed five issues and
 redeployed. The v1 contract and its 18-transaction proof above are kept
 unchanged; v2 is a separate deployment so both can be verified honestly.
 
-- **Storage TTL extension on every write** (`save_circle`, `save_stats`,
+- **Storage TTL extension on persistent writes (see Known limits)** (`save_circle`, `save_stats`,
   contribution records, instance). Arisan circles run for months; without
   `extend_ttl`, persistent entries can be archived mid-circle and escrow
   state becomes unreachable until restored. Each write now extends entry
@@ -215,3 +217,10 @@ Unit tests grew from 6 to 8 (new regression tests:
   UI) usable across circles.
 - Notifications before round deadlines; SEP-41 token support beyond SAC assets.
 - Security review and mainnet deployment with small-value community circles.
+
+## Known limits, honestly
+
+- **TTL is extended, not solved forever.** Writes extend persistent entries to ~90 days, but the contract instance TTL is only extended in `create_circle`, the code entry TTL is not extended anywhere, and the maximum round interval is 366 days — longer than one extension. A circle left untouched for >~90 days can still have entries archived and needs a restore (or a touch transaction) before it can proceed. v2 does not yet extend TTL on every entry point.
+- **A failing payout transfer locks the round.** `payout_round` has no skip/refund path: if the token transfer to the recipient fails (e.g. a future stablecoin recipient without a trustline, or a frozen account), the invocation reverts and the pot stays escrowed until the recipient can receive. Native XLM circles are not affected in practice; stablecoin circles inherit this risk.
+- **No collateral against member default.** The contract records misses and pays out what was collected, but it cannot force future contributions. Quantified worst case in the demo shape (3 members, 10 XLM): the organizer receives the 30 XLM round-0 pot after contributing 10, then defaults; net +20 XLM, the other two members are each −10 XLM with only the on-chain reputation record as recourse. Arisan trust is reduced and recorded, not eliminated.
+- Testnet demo, unaudited, no real funds.
