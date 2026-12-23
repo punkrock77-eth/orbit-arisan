@@ -121,7 +121,7 @@ and fund it with Friendbot. **Testnet only.**
 ## Testnet proof (v1, 19 Dec 2026)
 
 Deployed and exercised on Stellar testnet on 19 Dec 2026
-(full machine-readable proof in [`testnet-proof.json`](testnet-proof.json)):
+(full machine-readable proof in [`testnet-proof-v1.json`](testnet-proof-v1.json)):
 
 - Contract ID: `CCYKS7P5VYHXXIXXS7NGK642F3N6GK6D6MVSRMM4FLUQUSNAPRERCXG6`
 - Explorer: https://stellar.expert/explorer/testnet/contract/CCYKS7P5VYHXXIXXS7NGK642F3N6GK6D6MVSRMM4FLUQUSNAPRERCXG6
