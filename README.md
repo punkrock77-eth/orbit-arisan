@@ -4,7 +4,7 @@
 
 Built for Stellar Hacks: Full Orbit (DoraHacks), December 2026. Testnet demo — no real funds.
 
-**Live demo:** https://punkrock77-eth.github.io/orbit-arisan/ (defaults to the v2 testnet contract, circle 0)
+**Live demo:** https://punkrock77-eth.github.io/orbit-arisan/ (defaults to the v4 testnet contract, circle 0 — a completed default-enforcement demo where member 3 never paid)
 **Demo video (84s):** [docs/demo.mp4](docs/demo.mp4)
 **License:** MIT (see [LICENSE](LICENSE))
 
@@ -35,8 +35,14 @@ OrbitArisan moves the money and the record-keeping into a Soroban contract:
   next member in rotation. There is no function that lets anyone — organizer
   included — withdraw escrowed funds to an arbitrary address.
 - A round pays out when everyone has contributed, **or** when the round
-  deadline passes. Non-payers cannot lock the circle: the recipient receives
-  what was collected and every miss is recorded on-chain.
+  deadline passes. Non-payers cannot lock the circle, and since v4 they
+  cannot profit either: every member escrows a **deposit** at create/join,
+  missed contributions are drawn from the defaulter's deposit so pots stay
+  whole, any shortfall a defaulter caused earlier recipients is withheld
+  from their own pot and split among the paid-up members who bore it, and
+  remaining deposit is refundable after completion. A deposit of
+  `(members − 1) × contribution` fully covers a first recipient who then
+  defaults; smaller deposits leave exposure the withhold rule compensates.
 - Late payments, missed rounds, totals, and pot receipt are tracked per member
   on-chain, giving the group a transparent reputation record.
 
@@ -60,14 +66,15 @@ Contract functions (`contracts/orbit-arisan/src/lib.rs`):
 
 | Function | Who | What |
 |---|---|---|
-| `create_circle(organizer, token, contribution, max_members, round_interval_secs)` | organizer | Create a circle; organizer becomes first member/recipient |
-| `join(circle_id, member)` | member | Join an open circle; join order = payout order |
+| `create_circle(organizer, token, contribution, deposit_amount, max_members, round_interval_secs)` | organizer | Create a circle and escrow the organizer deposit; organizer becomes first member/recipient (v4) |
+| `join(circle_id, member)` | member | Join an open circle and escrow the deposit; join order = payout order |
 | `start_circle(circle_id, organizer)` | organizer | Freeze membership, start round 0 |
 | `cancel_circle(circle_id, organizer)` | organizer | Cancel before start only — active circles cannot be cancelled |
 | `contribute(circle_id, member)` | member | Pay this round's fixed amount into escrow; late flag recorded |
 | `payout_round(circle_id)` | anyone | Release the pot to the next member in rotation; if the transfer fails, the round still advances and the pot becomes a pending payout (v3) |
 | `claim_payout(circle_id, recipient)` | recipient | Claim a pending payout whose `payout_round` transfer failed; funds can only go to the recipient (v3) |
-| `get_circle`, `has_paid`, `get_contribution`, `get_member_stats`, `next_recipient`, `circle_count`, `get_pending_payout` | anyone | Read state |
+| `claim_deposit(circle_id, member)` | member | Refund remaining deposit after completion/cancellation (v4) |
+| `get_circle`, `has_paid`, `get_contribution`, `get_member_stats`, `next_recipient`, `circle_count`, `get_pending_payout`, `get_deposit` | anyone | Read state |
 
 Safety properties:
 
@@ -123,7 +130,7 @@ Prerequisites: Rust (stable) with the `wasm32v1-none` target, and the
 ```bash
 rustup target add wasm32v1-none
 
-# Unit tests (12: full rotation, deadline payout + miss recording, late
+# Unit tests (17: full rotation, deadline payout + miss recording, late
 # payment, double-pay/non-member rejection, membership rules, parameter
 # validation, failing payout -> pending pot -> claim, claim after
 # completion, claim auth)
@@ -280,7 +287,7 @@ withdrawal path:
 Unit tests grew from 8 to 12, including a mock token whose transfers to a
 blocked recipient fail: pending credit + round advance, blocked claim
 leaving the pot intact, later rounds proceeding, claim after completion,
-double-claim rejection, and claim auth. `cargo test` passes 12/12.
+double-claim rejection, and claim auth. `cargo test` passes 12/12 at v3 (17/17 at v4).
 
 ### v3 testnet proof
 
@@ -335,6 +342,45 @@ contract itself returned successfully and emitted `PayoutPending`.
 `scripts/demo-v3-testnet.mjs` pads simulated resources; other clients
 calling `payout_round`/`claim_payout` should do the same.
 
+## Default enforcement (v4, 25 Dec 2026) — deposit, draw, withhold, refund
+
+An external review scored the v3 submission 6/10 with one decisive
+finding: a member who never contributed still collected a full pot, and
+the organizer-first rotation was the best seat to cheat from. v4 answers
+that in the contract, not in prose:
+
+- `create_circle` takes `deposit_amount` (capped at
+  `(max_members − 1) × contribution`); organizer and every joiner escrow
+  it before membership counts.
+- On a deadline payout, each missed contribution is drawn from the
+  defaulter's deposit, so the recipient's pot stays whole.
+- If a recipient's deposit ran out in earlier rounds and earlier pots
+  came up short, that shortfall is withheld from their pot and split
+  among the paid-up members who bore it; the remainder is theirs. The
+  current round's own miss is not withheld twice — it already shrank
+  the pot.
+- `claim_deposit` refunds the remainder after completion or
+  cancellation, to the member only.
+- The frontend now defaults to the v4 contract, exposes claim-payout
+  and claim-deposit buttons, deposit/pending columns, a dynamic proof
+  card (no stale circle-0/90-XLM text when loading another circle),
+  asset-aware amount labels, and padded transaction resources.
+
+Unit tests: 17/17, including the review's exact scenarios — never-payer
+last member and organizer-defaults-after-first-pot both end with every
+balance restored; a too-small deposit ends with the pot withheld and
+honest members whole.
+
+### v4 testnet proof
+
+`scripts/demo-v4-testnet.mjs` (throwaway keys): 3 members, 10 XLM
+contribution, 20 XLM deposit, 45-second rounds, member 3 never
+contributes. Deposit fills round 0–1 pots to the full 30 XLM; round 2
+pays the 20 XLM collected; honest members reclaim deposits and end
+whole (deployment/tx fees aside); the defaulter gains nothing.
+Machine-readable proof: [`testnet-proof-v4.json`](testnet-proof-v4.json).
+Contract ID: `CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM` — explorer: https://stellar.expert/explorer/testnet/contract/CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM · Wasm hash: `6cee92401dedea5cb7e4247577d9a2df66921570424dfb63bbc89407681eb391`. All tx hashes are in the proof file.
+
 ## Roadmap
 
 Done since the first submission, so it is not listed as future work below:
@@ -342,7 +388,7 @@ the hosted live demo, the v2 hardening redeploy, the wallet-interface
 e2e run (25 Dec 2026, circle 1 — see Known limits for exactly what that
 does and does not prove), and the v3 payout-failure fallback
 (pending pot + `claim_payout`, proven on testnet with a removed
-trustline; frontend claim UI is still future work).
+trustline; frontend claim UI shipped with v4).
 
 - Small community pilot on top of the hosted testnet demo. (The real
   Varial/Freighter extension popup — connect approval, signing prompt,
@@ -376,14 +422,24 @@ trustline; frontend claim UI is still future work).
   the round; the recipient claims later with `claim_payout`. Remaining
   v3 limits: a pending pot has no expiry or refund — if the recipient
   never can receive, it stays escrowed for them indefinitely; claiming
-  needs the recipient's own signed transaction; the demo frontend does
-  not surface pending payouts or a claim button yet and still defaults
-  to the v2 contract; and clients should pad simulated transaction
+  needs the recipient's own signed transaction; the demo frontend surfaces pending payouts, claim and deposit-refund buttons and defaults to the v4 contract (v3 claim UI shipped with v4); and clients should pad simulated transaction
   resources, because simulation under-counted write bytes on the
   transfer-failure branch in our testnet run (see v3 proof). A failing
   *contribution* transfer still reverts that contribution — no funds are
   taken, the member can retry, and the deadline payout path is unaffected.
-- **No collateral against member default.** The contract records misses and pays out what was collected, but it cannot force future contributions. Quantified worst case in the demo shape (3 members, 10 XLM): the organizer receives the 30 XLM round-0 pot after contributing 10, then defaults; net +20 XLM, the other two members are each −10 XLM with only the on-chain reputation record as recourse. Arisan trust is reduced and recorded, not eliminated.
+- **Default enforcement is deposit-bounded (v4).** In v1–v3 a member who
+  never paid still collected a full pot (quantified by an external review
+  25 Dec 2026: never-payer +200, honest members −100 each in a 3×100
+  circle). v4 escrows a deposit per member, draws missed contributions
+  from it, withholds earlier shortfalls from a defaulter's pot for the
+  paid-up members who bore them, and refunds the remainder. Remaining
+  exposure is explicit: if the organizer sets a deposit below
+  `(members − 1) × contribution`, a first recipient who defaults is only
+  covered up to the deposit; the withhold rule compensates later pots but
+  cannot create money the deposit did not cover. Membership is still open
+  to anyone who knows the circle ID (no organizer approval/removal), the
+  organizer is still first in rotation (now deposit-covered), and there is
+  still no real-user pilot — all runs are self-operated testnet demos.
 - Testnet demo, unaudited, no real funds.
 - **Wallet flow tested at the API-interface level and in the real extension.**
   On 25 Dec 2026 the frontend's Freighter code path (`isConnected` →

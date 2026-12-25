@@ -13,6 +13,17 @@
 //! case the recipient receives whatever was collected and every non-payer is
 //! recorded on-chain as having missed that round.
 //!
+//! Default is enforced with a deposit (v4). Every member escrows a
+//! deposit at create/join. When a member misses a round deadline, the
+//! contract draws the contribution from their deposit so the recipient's
+//! pot stays whole. If a recipient's deposit ran out and they still owe
+//! uncovered contributions, the shortfall they caused is withheld from their pot
+//! and split among the paid-up members who bore it. Remaining deposit is refundable via
+//! `claim_deposit` after completion or cancellation. A deposit of
+//! `(members - 1) * contribution` fully covers a first recipient who then
+//! defaults; a smaller deposit leaves the exposure the withhold rule
+//! compensates, and the organizer chooses that trade-off at creation.
+//!
 //! A failing payout transfer cannot lock a circle either (v3). If the token
 //! transfer to the round's recipient fails (e.g. a stablecoin recipient
 //! without a trustline, or a frozen account), the round still advances and
@@ -46,6 +57,11 @@ pub struct Circle {
     /// Fixed contribution per member per round, in the asset's smallest unit
     /// (stroops for XLM).
     pub contribution: i128,
+    /// Deposit escrowed by every member at create/join (v4); drawn on
+    /// missed rounds, remainder refundable after completion/cancel.
+    pub deposit_amount: i128,
+    /// Deposits still held by the contract for this circle.
+    pub total_deposits_held: i128,
     pub max_members: u32,
     pub round_interval_secs: u64,
     /// Members in payout rotation order. The organizer is member zero.
@@ -85,6 +101,13 @@ pub struct MemberStats {
     pub rounds_missed: u32,
     pub total_contributed: i128,
     pub received_pot: bool,
+    /// Amount drawn from this member's deposit to cover missed rounds.
+    pub deposit_drawn: i128,
+    /// Missed contribution amount the deposit could not cover. While
+    /// this is positive the member is not paid-up and their pot is
+    /// withheld (split among paid-up members).
+    pub uncovered_amount: i128,
+    pub pot_withheld: bool,
 }
 
 #[derive(Clone)]
@@ -96,6 +119,10 @@ enum DataKey {
     Stats(u64, Address),
     /// Pot owed to a recipient whose payout transfer failed (v3).
     PendingPayout(u64, Address),
+    /// Remaining deposit balance of a member (v4).
+    Deposit(u64, Address),
+    /// Uncovered shortfall a debtor caused a specific round recipient.
+    Debt(u64, Address, Address),
 }
 
 #[contracterror]
@@ -117,6 +144,9 @@ pub enum Error {
     TooFewMembers = 13,
     NoPendingPayout = 14,
     PayoutTransferFailed = 15,
+    InvalidDeposit = 16,
+    NoDeposit = 17,
+    DepositNotRefundable = 18,
 }
 
 const MAX_MEMBERS_LIMIT: u32 = 50;
@@ -197,6 +227,44 @@ pub struct PayoutPending {
 }
 
 #[contractevent]
+pub struct DepositPaid {
+    #[topic]
+    pub circle_id: u64,
+    pub member: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+pub struct DepositDrawn {
+    #[topic]
+    pub circle_id: u64,
+    #[topic]
+    pub round: u32,
+    pub member: Address,
+    pub amount: i128,
+    pub uncovered: i128,
+}
+
+#[contractevent]
+pub struct PotWithheld {
+    #[topic]
+    pub circle_id: u64,
+    #[topic]
+    pub round: u32,
+    pub recipient: Address,
+    pub pot: i128,
+    pub split_recipients: u32,
+}
+
+#[contractevent]
+pub struct DepositRefunded {
+    #[topic]
+    pub circle_id: u64,
+    pub member: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
 pub struct PayoutClaimed {
     #[topic]
     pub circle_id: u64,
@@ -216,6 +284,7 @@ impl OrbitArisan {
         organizer: Address,
         token: Address,
         contribution: i128,
+        deposit_amount: i128,
         max_members: u32,
         round_interval_secs: u64,
     ) -> Result<u64, Error> {
@@ -228,6 +297,14 @@ impl OrbitArisan {
         }
         if round_interval_secs == 0 || round_interval_secs > MAX_ROUND_INTERVAL_SECS {
             return Err(Error::InvalidInterval);
+        }
+        // Deposit cap: (max_members - 1) contributions fully covers a
+        // first recipient who then defaults; more is never needed.
+        let max_deposit = contribution
+            .checked_mul((max_members - 1) as i128)
+            .ok_or(Error::InvalidDeposit)?;
+        if deposit_amount < 0 || deposit_amount > max_deposit {
+            return Err(Error::InvalidDeposit);
         }
 
         let id: u64 = env
@@ -250,6 +327,8 @@ impl OrbitArisan {
             organizer: organizer.clone(),
             token,
             contribution,
+            deposit_amount,
+            total_deposits_held: deposit_amount,
             max_members,
             round_interval_secs,
             members,
@@ -263,6 +342,20 @@ impl OrbitArisan {
             status: CircleStatus::Open,
         };
         Self::save_circle(&env, &circle);
+        if deposit_amount > 0 {
+            Self::save_deposit(&env, id, &organizer, deposit_amount);
+            token::Client::new(&env, &circle.token).transfer(
+                &organizer,
+                &env.current_contract_address(),
+                &deposit_amount,
+            );
+            DepositPaid {
+                circle_id: id,
+                member: organizer.clone(),
+                amount: deposit_amount,
+            }
+            .publish(&env);
+        }
         CircleCreated {
             circle_id: id,
             organizer,
@@ -285,7 +378,25 @@ impl OrbitArisan {
             return Err(Error::CircleFull);
         }
         circle.members.push_back(member.clone());
+        circle.total_deposits_held = circle
+            .total_deposits_held
+            .checked_add(circle.deposit_amount)
+            .ok_or(Error::InvalidDeposit)?;
         Self::save_circle(&env, &circle);
+        if circle.deposit_amount > 0 {
+            Self::save_deposit(&env, circle_id, &member, circle.deposit_amount);
+            token::Client::new(&env, &circle.token).transfer(
+                &member,
+                &env.current_contract_address(),
+                &circle.deposit_amount,
+            );
+            DepositPaid {
+                circle_id,
+                member: member.clone(),
+                amount: circle.deposit_amount,
+            }
+            .publish(&env);
+        }
         MemberJoined { circle_id, member }.publish(&env);
         Ok(())
     }
@@ -437,14 +548,61 @@ impl OrbitArisan {
             return Err(Error::RoundNotReady);
         }
 
-        // Record misses for members who never paid this round.
+        // Record misses; draw each missed contribution from the member's
+        // deposit so the pot stays whole. Whatever the deposit cannot
+        // cover becomes uncovered_amount: that member is no longer
+        // paid-up and their own pot will be withheld.
         if !everyone_paid {
+            let round_recipient = circle
+                .members
+                .get(circle.current_round)
+                .ok_or(Error::CircleNotActive)?;
             for member in circle.members.iter() {
                 let key = DataKey::Contribution(circle_id, circle.current_round, member.clone());
                 if !env.storage().persistent().has(&key) {
+                    let deposit = Self::load_deposit(&env, circle_id, &member);
+                    let drawn = deposit.min(circle.contribution);
+                    let uncovered = circle.contribution - drawn;
+                    if drawn > 0 {
+                        Self::save_deposit(&env, circle_id, &member, deposit - drawn);
+                        circle.total_deposits_held = circle
+                            .total_deposits_held
+                            .checked_sub(drawn)
+                            .ok_or(Error::InvalidDeposit)?;
+                        circle.round_collected = circle
+                            .round_collected
+                            .checked_add(drawn)
+                            .ok_or(Error::InvalidContribution)?;
+                        circle.total_contributed = circle
+                            .total_contributed
+                            .checked_add(drawn)
+                            .ok_or(Error::InvalidContribution)?;
+                    }
                     let mut stats = Self::load_stats(&env, circle_id, &member);
                     stats.rounds_missed += 1;
+                    stats.deposit_drawn = stats
+                        .deposit_drawn
+                        .checked_add(drawn)
+                        .ok_or(Error::InvalidDeposit)?;
+                    stats.uncovered_amount = stats
+                        .uncovered_amount
+                        .checked_add(uncovered)
+                        .ok_or(Error::InvalidContribution)?;
                     Self::save_stats(&env, circle_id, &member, &stats);
+                    if uncovered > 0 && member != round_recipient {
+                        let debt = Self::load_debt(&env, circle_id, &member, &round_recipient)
+                            .checked_add(uncovered)
+                            .ok_or(Error::InvalidContribution)?;
+                        Self::save_debt(&env, circle_id, &member, &round_recipient, debt);
+                    }
+                    DepositDrawn {
+                        circle_id,
+                        round: circle.current_round,
+                        member,
+                        amount: drawn,
+                        uncovered,
+                    }
+                    .publish(&env);
                 }
             }
         }
@@ -456,17 +614,57 @@ impl OrbitArisan {
         let pot = circle.round_collected;
         let paid_round = circle.current_round;
 
-        // Checks-effects-interactions: credit the pot to the recipient as a
-        // pending payout and advance the round, persisting all accounting
-        // before any external token transfer. From here the round has moved
-        // on no matter what the token contract does; the only question the
-        // transfer below settles is whether the pending credit is paid out
-        // immediately or left for `claim_payout`.
+        // Who gets the pot? Normally the recipient. If the recipient
+        // caused uncovered shortfalls in earlier rounds (deposit
+        // exhausted, earlier pots came up short), that amount is
+        // withheld from their pot and split among the paid-up members
+        // who bore the shortfall, making them whole. The current
+        // round's own miss is not withheld again: it already shrank
+        // this pot. Any remainder goes to the recipient.
+        let mut shares: Vec<(Address, i128, bool)> = Vec::new(&env);
+        let mut withheld = false;
         if pot > 0 {
-            let pending = Self::load_pending(&env, circle_id, &recipient)
-                .checked_add(pot)
+            let mut creditors: Vec<(Address, i128)> = Vec::new(&env);
+            let mut total_debt: i128 = 0;
+            for member in circle.members.iter() {
+                if member != recipient {
+                    let debt = Self::load_debt(&env, circle_id, &recipient, &member);
+                    if debt > 0 {
+                        total_debt = total_debt
+                            .checked_add(debt)
+                            .ok_or(Error::InvalidContribution)?;
+                        creditors.push_back((member, debt));
+                    }
+                }
+            }
+            let mut remaining_withhold = pot.min(total_debt);
+            if remaining_withhold > 0 {
+                withheld = true;
+                for (creditor, debt) in creditors.iter() {
+                    if remaining_withhold == 0 {
+                        break;
+                    }
+                    let share = debt.min(remaining_withhold);
+                    Self::save_debt(&env, circle_id, &recipient, &creditor, debt - share);
+                    shares.push_back((creditor, share, false));
+                    remaining_withhold -= share;
+                }
+            }
+            let recipient_share = pot - pot.min(total_debt);
+            if recipient_share > 0 {
+                shares.push_back((recipient.clone(), recipient_share, true));
+            }
+        }
+
+        // Checks-effects-interactions: credit every share as a pending
+        // payout and advance the round before any external transfer.
+        for (who, share, _) in shares.iter() {
+            let pending = Self::load_pending(&env, circle_id, &who)
+                .checked_add(share)
                 .ok_or(Error::InvalidContribution)?;
-            Self::save_pending(&env, circle_id, &recipient, pending);
+            Self::save_pending(&env, circle_id, &who, pending);
+        }
+        if pot > 0 {
             circle.total_pending_payouts = circle
                 .total_pending_payouts
                 .checked_add(pot)
@@ -481,9 +679,21 @@ impl OrbitArisan {
         }
         Self::save_circle(&env, &circle);
 
+        if withheld {
+            let mut stats = Self::load_stats(&env, circle_id, &recipient);
+            stats.pot_withheld = true;
+            Self::save_stats(&env, circle_id, &recipient, &stats);
+            PotWithheld {
+                circle_id,
+                round: paid_round,
+                recipient: recipient.clone(),
+                pot,
+                split_recipients: shares.len(),
+            }
+            .publish(&env);
+        }
+
         if pot == 0 {
-            // Empty round: nothing to transfer, and received_pot must not
-            // be marked — that flag is part of the reputation record.
             RoundPaidOut {
                 circle_id,
                 round: paid_round,
@@ -494,59 +704,48 @@ impl OrbitArisan {
             return Ok(recipient);
         }
 
-        // try_transfer (not transfer): a failing token call returns Err
-        // here instead of reverting the whole invocation, so the round
-        // advance above survives and the pot stays claimable. The failed
-        // sub-invocation itself is rolled back by the host, so no partial
-        // token movement can hide behind the pending credit.
+        // try_transfer per share: a failing recipient keeps their share
+        // as a pending payout; the round has already advanced.
         let token_client = token::Client::new(&env, &circle.token);
-        // Ok(_) means the token invocation succeeded and the transfer
-        // executed; the inner result is only return-value decoding (void
-        // for SEP-41), so it must not turn a paid pot back into a pending
-        // one. Err(_) means the invocation failed and was rolled back.
-        match token_client.try_transfer(&env.current_contract_address(), &recipient, &pot) {
-            Ok(_) => {
-                // Settle the pending credit just recorded. Reload state
-                // rather than trusting the in-memory copies, so any state
-                // change during the external call is not clobbered.
-                let pending = Self::load_pending(&env, circle_id, &recipient)
-                    .checked_sub(pot)
-                    .ok_or(Error::InvalidContribution)?;
-                Self::save_pending(&env, circle_id, &recipient, pending);
-                let mut circle = Self::load_circle(&env, circle_id)?;
-                circle.total_pending_payouts = circle
-                    .total_pending_payouts
-                    .checked_sub(pot)
-                    .ok_or(Error::InvalidContribution)?;
-                circle.total_paid_out = circle
-                    .total_paid_out
-                    .checked_add(pot)
-                    .ok_or(Error::InvalidContribution)?;
-                Self::save_circle(&env, &circle);
-                // received_pot means funds actually arrived, here or via a
-                // later claim — never merely that a round was released.
-                let mut stats = Self::load_stats(&env, circle_id, &recipient);
-                stats.received_pot = true;
-                Self::save_stats(&env, circle_id, &recipient, &stats);
-                RoundPaidOut {
-                    circle_id,
-                    round: paid_round,
-                    recipient: recipient.clone(),
-                    pot,
+        for (who, share, is_pot) in shares.iter() {
+            match token_client.try_transfer(&env.current_contract_address(), &who, &share) {
+                Ok(_) => {
+                    let pending = Self::load_pending(&env, circle_id, &who)
+                        .checked_sub(share)
+                        .ok_or(Error::InvalidContribution)?;
+                    Self::save_pending(&env, circle_id, &who, pending);
+                    let mut circle = Self::load_circle(&env, circle_id)?;
+                    circle.total_pending_payouts = circle
+                        .total_pending_payouts
+                        .checked_sub(share)
+                        .ok_or(Error::InvalidContribution)?;
+                    circle.total_paid_out = circle
+                        .total_paid_out
+                        .checked_add(share)
+                        .ok_or(Error::InvalidContribution)?;
+                    Self::save_circle(&env, &circle);
+                    if is_pot {
+                        let mut stats = Self::load_stats(&env, circle_id, &who);
+                        stats.received_pot = true;
+                        Self::save_stats(&env, circle_id, &who, &stats);
+                    }
+                    RoundPaidOut {
+                        circle_id,
+                        round: paid_round,
+                        recipient: who,
+                        pot: share,
+                    }
+                    .publish(&env);
                 }
-                .publish(&env);
-            }
-            Err(_) => {
-                // Pot stays escrowed as this recipient's pending payout;
-                // total_paid_out and received_pot are untouched until a
-                // successful claim.
-                PayoutPending {
-                    circle_id,
-                    round: paid_round,
-                    recipient: recipient.clone(),
-                    pot,
+                Err(_) => {
+                    PayoutPending {
+                        circle_id,
+                        round: paid_round,
+                        recipient: who,
+                        pot: share,
+                    }
+                    .publish(&env);
                 }
-                .publish(&env);
             }
         }
         Ok(recipient)
@@ -629,6 +828,46 @@ impl OrbitArisan {
         Self::load_pending(&env, circle_id, &recipient)
     }
 
+    /// Remaining deposit balance of `member` in this circle.
+    pub fn get_deposit(env: Env, circle_id: u64, member: Address) -> i128 {
+        Self::load_deposit(&env, circle_id, &member)
+    }
+
+    /// Refund the caller's remaining deposit after the circle completes
+    /// or is cancelled. Only the member can claim, only to themselves.
+    /// If the transfer fails the deposit stays claimable.
+    pub fn claim_deposit(env: Env, circle_id: u64, member: Address) -> Result<i128, Error> {
+        member.require_auth();
+        let circle = Self::load_circle(&env, circle_id)?;
+        if circle.status != CircleStatus::Completed && circle.status != CircleStatus::Cancelled {
+            return Err(Error::DepositNotRefundable);
+        }
+        let amount = Self::load_deposit(&env, circle_id, &member);
+        if amount <= 0 {
+            return Err(Error::NoDeposit);
+        }
+        Self::save_deposit(&env, circle_id, &member, 0);
+        let mut circle = circle;
+        circle.total_deposits_held = circle
+            .total_deposits_held
+            .checked_sub(amount)
+            .ok_or(Error::InvalidDeposit)?;
+        Self::save_circle(&env, &circle);
+        let token_client = token::Client::new(&env, &circle.token);
+        match token_client.try_transfer(&env.current_contract_address(), &member, &amount) {
+            Ok(_) => {
+                DepositRefunded {
+                    circle_id,
+                    member,
+                    amount,
+                }
+                .publish(&env);
+                Ok(amount)
+            }
+            Err(_) => Err(Error::PayoutTransferFailed),
+        }
+    }
+
     pub fn get_circle(env: Env, circle_id: u64) -> Result<Circle, Error> {
         Self::load_circle(&env, circle_id)
     }
@@ -695,6 +934,9 @@ impl OrbitArisan {
                 rounds_missed: 0,
                 total_contributed: 0,
                 received_pot: false,
+                deposit_drawn: 0,
+                uncovered_amount: 0,
+                pot_withheld: false,
             })
     }
 
@@ -711,6 +953,44 @@ impl OrbitArisan {
             .persistent()
             .get(&DataKey::PendingPayout(circle_id, recipient.clone()))
             .unwrap_or(0)
+    }
+
+    fn load_debt(env: &Env, circle_id: u64, debtor: &Address, creditor: &Address) -> i128 {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Debt(circle_id, debtor.clone(), creditor.clone()))
+            .unwrap_or(0)
+    }
+
+    fn save_debt(env: &Env, circle_id: u64, debtor: &Address, creditor: &Address, amount: i128) {
+        let key = DataKey::Debt(circle_id, debtor.clone(), creditor.clone());
+        if amount == 0 {
+            env.storage().persistent().remove(&key);
+        } else {
+            env.storage().persistent().set(&key, &amount);
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
+        }
+    }
+
+    fn load_deposit(env: &Env, circle_id: u64, member: &Address) -> i128 {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Deposit(circle_id, member.clone()))
+            .unwrap_or(0)
+    }
+
+    fn save_deposit(env: &Env, circle_id: u64, member: &Address, amount: i128) {
+        let key = DataKey::Deposit(circle_id, member.clone());
+        if amount == 0 {
+            env.storage().persistent().remove(&key);
+        } else {
+            env.storage().persistent().set(&key, &amount);
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
+        }
     }
 
     fn save_pending(env: &Env, circle_id: u64, recipient: &Address, amount: i128) {

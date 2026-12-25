@@ -1,0 +1,125 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "contractId": "CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM",
+  "circleId": "0",
+  "wasmHash": "6cee92401dedea5cb7e4247577d9a2df66921570424dfb63bbc89407681eb391",
+  "accounts": {
+    "organizer": "GBWHVZZLQR2HJ37NBBZ4GEWQWKXGW6B7ECBOH6LRJUHUCG6RBJLH6A4H",
+    "member2": "GAIKTL7CDATW452VOEGNJ7HT7IR2XINUCQ6MLSVGXJ52TCJGSLPQYV2S",
+    "member3Defaulter": "GDM4HDCF7IOLLT3CS7CSRUMXXJTJ6Z2OOSDYF4GAFYYFZXGEWOY5Q64X"
+  },
+  "contributionStroops": "100000000",
+  "depositStroops": "200000000",
+  "roundIntervalSecs": "45",
+  "scenario": "Member 3 never contributed. Deposit (20 XLM) filled round 0-1 pots to full 30 XLM; round 2 pot was the 20 XLM collected. Honest members reclaimed deposits and ended whole (fees aside); defaulter gained nothing.",
+  "startBalancesXlm": {
+    "organizer": "9999.9908584",
+    "member2": "10000.0000000",
+    "member3-defaulter": "10000.0000000"
+  },
+  "endBalancesXlm": {
+    "organizer": "9999.6810876",
+    "member2": "9999.7572828",
+    "member3-defaulter": "9999.9726985"
+  },
+  "stats": {
+    "organizer": {
+      "deposit_drawn": "0",
+      "pot_withheld": false,
+      "received_pot": true,
+      "rounds_late": 0,
+      "rounds_missed": 0,
+      "rounds_paid": 3,
+      "total_contributed": "300000000",
+      "uncovered_amount": "0"
+    },
+    "member2": {
+      "deposit_drawn": "0",
+      "pot_withheld": false,
+      "received_pot": true,
+      "rounds_late": 0,
+      "rounds_missed": 0,
+      "rounds_paid": 3,
+      "total_contributed": "300000000",
+      "uncovered_amount": "0"
+    },
+    "member3-defaulter": {
+      "deposit_drawn": "200000000",
+      "pot_withheld": false,
+      "received_pot": true,
+      "rounds_late": 0,
+      "rounds_missed": 3,
+      "rounds_paid": 0,
+      "total_contributed": "0",
+      "uncovered_amount": "100000000"
+    }
+  },
+  "txs": {
+    "uploadWasm": "1060f7508ec8d5ad275e9abae19395d18551c8c8776fdfa3694fa0b630b3bdfe",
+    "createContract": "555ae264d57f00cad06de35bf057bc93b86df6e8a9fd14dfa030ee7f8a2a8a97",
+    "createCircle": "6166467e6a9505f5b78038948a8e0dc4b63ab29c3b15caaa309dfea0d01f8445",
+    "joinMember2": "dfab0b02330b509d71ada8ff6ed02b05d516435efd8aa85b2d62df25d3fd7a15",
+    "joinMember3": "32338d8616f5a4c82da5d174a042b097f2d80e65a086dee130a21bc9f84d7811",
+    "start": "f2aeab8d677a2d2418124c42415104fcf52c89a36cf1e1bbabd7813d865210dc",
+    "rounds": [
+      {
+        "contributeOrganizer": "0de0c757e85aa4923a37b48f054230dbed117a0974f087283289c03037578d44",
+        "contributeMember2": "c6be34e1e813b4aed92f22ad039047cc0a88cf831500c82c83bbdc5bf668101e",
+        "payout": "1fb1ee4cb0be7c41bd4303d9555f0d27e58044aeea432fbe12a501369b8371dc",
+        "stateAfter": {
+          "current_round": 1,
+          "total_paid_out": "300000000",
+          "total_deposits_held": "500000000"
+        }
+      },
+      {
+        "contributeOrganizer": "7f2fdbe2b19636a8cf43e1d861518ae2b120f81b08147cded440e5b5f7f1e647",
+        "contributeMember2": "08c560701012f095a0c62a286b74d0e64c378ef6719f170e12df34406ca883b3",
+        "payout": "c9201d5c148f35dbcbda4dd7d9253731b03ec0f744015fb305fa87c978015be1",
+        "stateAfter": {
+          "current_round": 2,
+          "total_paid_out": "600000000",
+          "total_deposits_held": "400000000"
+        }
+      },
+      {
+        "contributeOrganizer": "67fff4c1d5676de293e541ff77c844bb849f2e6d4912a122492068068d859a27",
+        "contributeMember2": "015a7482b4dc345e9cad3f0cfd6b59224d4b9559afe4d898c08dac489deb0a6e",
+        "payout": "b2193e25525eb67f02b32d18bd1b2de08961053ec198353eee6c42c1d763244c",
+        "stateAfter": {
+          "current_round": 3,
+          "total_paid_out": "800000000",
+          "total_deposits_held": "400000000"
+        }
+      }
+    ],
+    "claimDepositOrganizer": "53eb1817b29a0ea8e0db1189771a89c5e1b6e1ebe1e9be4ded0cc4e1e4a9e43f",
+    "claimDepositMember2": "54cd8c68a5ca19eb532b3530e0508ed450d1d2dd1bbb75624bd87bef910161c8"
+  },
+  "finalState": {
+    "contribution": "100000000",
+    "current_round": 3,
+    "deposit_amount": "200000000",
+    "id": "0",
+    "max_members": 3,
+    "members": [
+      "GBWHVZZLQR2HJ37NBBZ4GEWQWKXGW6B7ECBOH6LRJUHUCG6RBJLH6A4H",
+      "GAIKTL7CDATW452VOEGNJ7HT7IR2XINUCQ6MLSVGXJ52TCJGSLPQYV2S",
+      "GDM4HDCF7IOLLT3CS7CSRUMXXJTJ6Z2OOSDYF4GAFYYFZXGEWOY5Q64X"
+    ],
+    "organizer": "GBWHVZZLQR2HJ37NBBZ4GEWQWKXGW6B7ECBOH6LRJUHUCG6RBJLH6A4H",
+    "round_collected": "0",
+    "round_interval_secs": "45",
+    "round_paid_count": 0,
+    "round_started_at": "1798187214",
+    "status": "Completed",
+    "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "total_contributed": "800000000",
+    "total_deposits_held": "0",
+    "total_paid_out": "800000000",
+    "total_pending_payouts": "0"
+  },
+  "explorer": "https://stellar.expert/explorer/testnet/contract/CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM",
+  "ranAt": "2026-12-25T08:27:07.118Z"
+}

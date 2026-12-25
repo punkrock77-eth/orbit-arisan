@@ -165,7 +165,7 @@ fn setup_mock() -> MockFixture {
 fn started_mock_circle(f: &MockFixture) -> u64 {
     let id = f
         .client
-        .create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &3, &INTERVAL);
+        .create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &0, &3, &INTERVAL);
     f.client.join(&id, &f.members[1]);
     f.client.join(&id, &f.members[2]);
     f.client.start_circle(&id, &f.organizer);
@@ -178,10 +178,25 @@ fn contribute_all_mock(f: &MockFixture, id: u64) {
     }
 }
 
+fn started_circle_deposit(f: &Fixture, deposit: i128) -> u64 {
+    let id = f.client.create_circle(
+        &f.organizer,
+        &f.token_address,
+        &CONTRIBUTION,
+        &deposit,
+        &3,
+        &INTERVAL,
+    );
+    f.client.join(&id, &f.members[1]);
+    f.client.join(&id, &f.members[2]);
+    f.client.start_circle(&id, &f.organizer);
+    id
+}
+
 fn started_circle(f: &Fixture) -> u64 {
     let id = f
         .client
-        .create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &3, &INTERVAL);
+        .create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &0, &3, &INTERVAL);
     f.client.join(&id, &f.members[1]);
     f.client.join(&id, &f.members[2]);
     f.client.start_circle(&id, &f.organizer);
@@ -280,7 +295,7 @@ fn membership_rules_enforced() {
     let f = setup();
     let id = f
         .client
-        .create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &2, &INTERVAL);
+        .create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &0, &2, &INTERVAL);
     // Organizer is already a member.
     assert_eq!(
         f.client.try_join(&id, &f.organizer),
@@ -315,17 +330,17 @@ fn invalid_circle_parameters_rejected() {
     let f = setup();
     assert_eq!(
         f.client
-            .try_create_circle(&f.organizer, &f.token_address, &0, &3, &INTERVAL),
+            .try_create_circle(&f.organizer, &f.token_address, &0, &0, &3, &INTERVAL),
         Err(Ok(Error::InvalidContribution))
     );
     assert_eq!(
         f.client
-            .try_create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &1, &INTERVAL),
+            .try_create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &0, &1, &INTERVAL),
         Err(Ok(Error::InvalidMemberCount))
     );
     assert_eq!(
         f.client
-            .try_create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &3, &0),
+            .try_create_circle(&f.organizer, &f.token_address, &CONTRIBUTION, &0, &3, &0),
         Err(Ok(Error::InvalidInterval))
     );
     assert_eq!(f.client.circle_count(), 0);
@@ -341,6 +356,7 @@ fn oversized_parameters_rejected() {
             &f.organizer,
             &f.token_address,
             &(MAX_CONTRIBUTION + 1),
+            &0,
             &3,
             &INTERVAL
         ),
@@ -351,6 +367,7 @@ fn oversized_parameters_rejected() {
             &f.organizer,
             &f.token_address,
             &CONTRIBUTION,
+            &0,
             &3,
             &(MAX_ROUND_INTERVAL_SECS + 1)
         ),
@@ -361,6 +378,7 @@ fn oversized_parameters_rejected() {
         &f.organizer,
         &f.token_address,
         &MAX_CONTRIBUTION,
+        &0,
         &3,
         &MAX_ROUND_INTERVAL_SECS,
     );
@@ -539,4 +557,149 @@ fn claim_requires_recipient_auth() {
     let result = client.try_claim_payout(&0, &someone);
     assert!(result.is_err());
     assert_ne!(result, Err(Ok(Error::NoPendingPayout)));
+}
+
+#[test]
+fn never_payer_last_member_deposit_makes_everyone_whole() {
+    // Hermes review regression: last member never contributes. With a
+    // (n-1)*contribution deposit the pots stay whole and, after deposit
+    // refunds, nobody profits from defaulting.
+    let f = setup();
+    let id = started_circle_deposit(&f, 200);
+    for round in 0..3 {
+        f.client.contribute(&id, &f.members[0]);
+        f.client.contribute(&id, &f.members[1]);
+        f.env
+            .ledger()
+            .set_timestamp(1_700_000_000 + INTERVAL * (round as u64 + 1) + 1);
+        f.client.payout_round(&id);
+    }
+    let circle = f.client.get_circle(&id);
+    assert_eq!(circle.status, CircleStatus::Completed);
+    // Pots: 300, 300, 200 (third round deposit exhausted).
+    assert_eq!(circle.total_paid_out, 800);
+    let stats = f.client.get_member_stats(&id, &f.members[2]);
+    assert_eq!(stats.rounds_paid, 0);
+    assert_eq!(stats.rounds_missed, 3);
+    assert_eq!(stats.deposit_drawn, 200);
+    assert_eq!(stats.uncovered_amount, 100);
+    // Honest members reclaim their full deposits; defaulter has none left.
+    assert_eq!(f.client.claim_deposit(&id, &f.members[0]), 200);
+    assert_eq!(f.client.claim_deposit(&id, &f.members[1]), 200);
+    assert_eq!(
+        f.client.try_claim_deposit(&id, &f.members[2]),
+        Err(Ok(Error::NoDeposit))
+    );
+    for member in &f.members {
+        assert_eq!(f.token.balance(member), 1_000);
+    }
+    assert_eq!(f.client.get_circle(&id).total_deposits_held, 0);
+}
+
+#[test]
+fn organizer_defaults_after_first_pot_deposit_covers() {
+    let f = setup();
+    let id = started_circle_deposit(&f, 200);
+    // Round 0: everyone pays, organizer takes the 300 pot.
+    for member in &f.members {
+        f.client.contribute(&id, member);
+    }
+    f.client.payout_round(&id);
+    assert_eq!(f.token.balance(&f.members[0]), 1_000);
+    // Rounds 1-2: organizer never pays again; deposit fills both pots.
+    for round in 1..3 {
+        f.client.contribute(&id, &f.members[1]);
+        f.client.contribute(&id, &f.members[2]);
+        f.env
+            .ledger()
+            .set_timestamp(1_700_000_000 + INTERVAL * (round as u64 + 1) + 1);
+        f.client.payout_round(&id);
+    }
+    assert_eq!(f.client.claim_deposit(&id, &f.members[1]), 200);
+    assert_eq!(f.client.claim_deposit(&id, &f.members[2]), 200);
+    for member in &f.members {
+        assert_eq!(f.token.balance(member), 1_000);
+    }
+}
+
+#[test]
+fn small_deposit_exhausted_pot_withheld_split_paid_up() {
+    // Deposit covers only one miss. The defaulter's pot is withheld and
+    // split among paid-up members; honest members end whole.
+    let f = setup();
+    let id = started_circle_deposit(&f, 100);
+    for round in 0..3 {
+        f.client.contribute(&id, &f.members[0]);
+        f.client.contribute(&id, &f.members[1]);
+        f.env
+            .ledger()
+            .set_timestamp(1_700_000_000 + INTERVAL * (round as u64 + 1) + 1);
+        f.client.payout_round(&id);
+    }
+    let stats = f.client.get_member_stats(&id, &f.members[2]);
+    assert!(stats.pot_withheld);
+    assert!(stats.received_pot); // remainder after withholding
+    assert_eq!(stats.uncovered_amount, 200);
+    assert_eq!(f.client.claim_deposit(&id, &f.members[0]), 100);
+    assert_eq!(f.client.claim_deposit(&id, &f.members[1]), 100);
+    assert_eq!(f.token.balance(&f.members[0]), 1_000);
+    assert_eq!(f.token.balance(&f.members[1]), 1_000);
+    assert_eq!(f.token.balance(&f.members[2]), 1_000);
+}
+
+#[test]
+fn deposit_refund_rules_and_cancel() {
+    let f = setup();
+    let id = f.client.create_circle(
+        &f.organizer,
+        &f.token_address,
+        &CONTRIBUTION,
+        &200,
+        &3,
+        &INTERVAL,
+    );
+    f.client.join(&id, &f.members[1]);
+    // Not refundable while open/active.
+    assert_eq!(
+        f.client.try_claim_deposit(&id, &f.members[1]),
+        Err(Ok(Error::DepositNotRefundable))
+    );
+    f.client.cancel_circle(&id, &f.organizer);
+    assert_eq!(f.client.claim_deposit(&id, &f.organizer), 200);
+    assert_eq!(f.client.claim_deposit(&id, &f.members[1]), 200);
+    assert_eq!(
+        f.client.try_claim_deposit(&id, &f.organizer),
+        Err(Ok(Error::NoDeposit))
+    );
+    assert_eq!(f.token.balance(&f.organizer), 1_000);
+    assert_eq!(f.token.balance(&f.members[1]), 1_000);
+}
+
+#[test]
+fn invalid_deposit_rejected() {
+    let f = setup();
+    // Above (max_members - 1) * contribution.
+    assert_eq!(
+        f.client.try_create_circle(
+            &f.organizer,
+            &f.token_address,
+            &CONTRIBUTION,
+            &201,
+            &3,
+            &INTERVAL
+        ),
+        Err(Ok(Error::InvalidDeposit))
+    );
+    assert_eq!(
+        f.client.try_create_circle(
+            &f.organizer,
+            &f.token_address,
+            &CONTRIBUTION,
+            &-1,
+            &3,
+            &INTERVAL
+        ),
+        Err(Ok(Error::InvalidDeposit))
+    );
+    assert_eq!(f.client.circle_count(), 0);
 }

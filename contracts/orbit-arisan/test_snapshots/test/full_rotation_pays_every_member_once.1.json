@@ -111,6 +111,9 @@
                   "i128": "100"
                 },
                 {
+                  "i128": "0"
+                },
+                {
                   "u32": 3
                 },
                 {
@@ -1002,6 +1005,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "deposit_amount"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "id"
                     },
                     "val": {
@@ -1096,6 +1107,14 @@
                     },
                     "val": {
                       "i128": "900"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "total_deposits_held"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {
@@ -1669,6 +1688,22 @@
                 "map": [
                   {
                     "key": {
+                      "symbol": "deposit_drawn"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "pot_withheld"
+                    },
+                    "val": {
+                      "bool": false
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_pot"
                     },
                     "val": {
@@ -1705,6 +1740,14 @@
                     },
                     "val": {
                       "i128": "300"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "uncovered_amount"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   }
                 ]
@@ -1740,6 +1783,22 @@
                 "map": [
                   {
                     "key": {
+                      "symbol": "deposit_drawn"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "pot_withheld"
+                    },
+                    "val": {
+                      "bool": false
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_pot"
                     },
                     "val": {
@@ -1776,6 +1835,14 @@
                     },
                     "val": {
                       "i128": "300"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "uncovered_amount"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   }
                 ]
@@ -1811,6 +1878,22 @@
                 "map": [
                   {
                     "key": {
+                      "symbol": "deposit_drawn"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "pot_withheld"
+                    },
+                    "val": {
+                      "bool": false
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_pot"
                     },
                     "val": {
@@ -1847,6 +1930,14 @@
                     },
                     "val": {
                       "i128": "300"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "uncovered_amount"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   }
                 ]

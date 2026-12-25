@@ -4,19 +4,19 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>OrbitArisan — rotating savings circles on Stellar</title>
-<meta name="description" content="OrbitArisan escrows rotating savings circles (arisan) in a Soroban contract on Stellar testnet, so the organizer never holds the pot. Testnet demo, unaudited, no real funds. Completed circle: 90 test XLM in, 90 out." />
+<meta name="description" content="OrbitArisan escrows rotating savings circles (arisan) in a Soroban contract on Stellar testnet, so the organizer never holds the pot. Testnet demo, unaudited, no real funds. Deposit-backed default enforcement: a member who never pays cannot profit, honest members are made whole." />
 <link rel="canonical" href="https://punkrock77-eth.github.io/orbit-arisan/" />
 <meta name="author" content="punkrock77-eth" />
 <meta name="theme-color" content="#0b1020" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="OrbitArisan" />
 <meta property="og:title" content="OrbitArisan — rotating savings circles on Stellar" />
-<meta property="og:description" content="Arisan pots escrowed by a Soroban contract instead of the organizer. Stellar testnet demo, unaudited. Completed circle: 90 test XLM contributed, 90 paid out." />
+<meta property="og:description" content="Arisan pots escrowed by a Soroban contract instead of the organizer. Stellar testnet demo, unaudited. Deposit-backed default enforcement on testnet." />
 <meta property="og:url" content="https://punkrock77-eth.github.io/orbit-arisan/" />
 <meta property="og:image" content="https://punkrock77-eth.github.io/orbit-arisan/og-v2.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="OrbitArisan v2 testnet proof card: circle 0 completed, 90 test XLM contributed and 90 paid out; testnet, unaudited, real Freighter extension popup not yet tested." />
+<meta property="og:image:alt" content="OrbitArisan testnet proof card; testnet, unaudited. Real Freighter extension popup tested 25 Dec 2026." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="OrbitArisan — rotating savings circles on Stellar" />
 <meta name="twitter:description" content="Arisan pots escrowed by a Soroban contract instead of the organizer. Stellar testnet demo, unaudited, no real funds." />
@@ -62,7 +62,7 @@
     Running on <strong>Stellar testnet</strong> with test XLM only.
   </p>
 
-  <div class="card"><h2>Proof: completed testnet circle 0 (v2)</h2><p class="mut" style="margin:0">90 XLM contributed, 90 XLM paid out, 3 members, every round on time — read live from the contract, no wallet needed to look.</p><div id="state" style="margin-top:14px">Loading…</div></div>
+  <div class="card"><h2 id="proof-title">Live circle state</h2><p class="mut" id="proof-sub" style="margin:0">Read live from the contract, no wallet needed to look.</p><div id="state" style="margin-top:14px">Loading…</div></div>
 
   <div class="card">
     <h2>1. Your testnet account</h2>
@@ -81,8 +81,9 @@
     <div class="row">
       <div><label for="in-contribution">Contribution per round (XLM)</label><input id="in-contribution" type="number" value="10" min="0.0000001" step="any"></div>
       <div><label for="in-members">Max members</label><input id="in-members" type="number" value="3" min="2" max="50"></div>
+      <div><label for="in-deposit">Deposit per member (XLM) — covers missed rounds; (members−1)×contribution fully covers a first-recipient default</label><input id="in-deposit" type="number" value="20" min="0" step="any"></div>
       <div><label for="in-days">Round interval (days)</label><input id="in-days" type="number" value="7" min="0.0001" max="366" step="any"></div>
-      <div><label for="in-contract">Contract ID</label><input id="in-contract" class="mono" value="CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO"></div>
+      <div><label for="in-contract">Contract ID</label><input id="in-contract" class="mono" value="CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM"></div>
     </div>
     <button id="btn-create" disabled>Create circle</button>
   </div>
@@ -96,6 +97,8 @@
       <button id="btn-start" disabled>Start (organizer)</button>
       <button id="btn-contribute" disabled>Contribute this round</button>
       <button id="btn-payout" disabled>Pay out round</button>
+      <button id="btn-claim" disabled>Claim pending payout</button>
+      <button id="btn-claim-deposit" disabled>Claim deposit refund</button>
       <button id="btn-state" class="secondary">Refresh state</button>
     </div>
   </div>
@@ -115,7 +118,7 @@
     Source and testnet proof:
     <a href="https://github.com/punkrock77-eth/orbit-arisan" style="color:var(--acc)">github.com/punkrock77-eth/orbit-arisan</a>
     · Default contract on explorer:
-    <a href="https://stellar.expert/explorer/testnet/contract/CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO" style="color:var(--acc)">CDBAFI6D…RBKTO</a>
+    <a href="https://stellar.expert/explorer/testnet/contract/CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM" style="color:var(--acc)">CD6MKPGS…IYA6RM</a>
   </p>
 </main>
 
@@ -151,7 +154,7 @@ function renderAccount() {
   $("account").textContent = addr
     ? `${freighterAddress ? "Freighter" : "Demo account"}: ${addr}`
     : "No account yet.";
-  for (const id of ["btn-fund","btn-balance","btn-create","btn-join","btn-start","btn-contribute","btn-payout"])
+  for (const id of ["btn-fund","btn-balance","btn-create","btn-join","btn-start","btn-contribute","btn-payout","btn-claim","btn-claim-deposit"])
     $(id).disabled = !addr;
 }
 
@@ -213,6 +216,16 @@ async function invoke(fn, args, { simulateOnly = false } = {}) {
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`Simulation failed: ${sim.error}`);
   if (simulateOnly) return scValToNative(sim.result.retval);
+  // Pad simulated resources: simulation under-counted write bytes on
+  // payout_round's transfer-failure branch on testnet (v3 proof), which
+  // failed the tx byte-write budget despite contract success.
+  try {
+    const res = sim.transactionData.build().resources;
+    sim.transactionData.setResources(res.instructions + 1000000, res.diskReadBytes + 8192, res.writeBytes + 8192);
+    const paddedFee = BigInt(sim.minResourceFee) + 500000n;
+    sim.transactionData.setResourceFee(paddedFee);
+    sim.minResourceFee = paddedFee.toString();
+  } catch (_) { /* padding is best-effort */ }
   let prepared = rpc.assembleTransaction(tx, sim).build();
   if (freighterAddress) {
     const signed = await window.freighterApi.signTransaction(prepared.toXDR(), {
@@ -254,8 +267,10 @@ $("btn-create").onclick = () => guard("Create circle", async () => {
   const stroops = BigInt(Math.round(parseFloat($("in-contribution").value) * 1e7));
   if (stroops <= 0n) throw new Error("Contribution must be at least 0.0000001 XLM (1 stroop).");
   const secs = BigInt(Math.max(1, Math.round(parseFloat($("in-days").value) * 86400)));
+  const deposit = BigInt(Math.round(parseFloat($("in-deposit").value || "0") * 1e7));
+  if (deposit < 0n) throw new Error("Deposit cannot be negative.");
   const id = await invoke("create_circle", [
-    addr(myAddress()), addr(await nativeTokenId()), i128(stroops),
+    addr(myAddress()), addr(await nativeTokenId()), i128(stroops), i128(deposit),
     u32($("in-members").value), u64(secs),
   ]);
   $("in-circle").value = id;
@@ -270,11 +285,19 @@ $("btn-contribute").onclick = () => guard("Contribute", () =>
   invoke("contribute", [u64(circleId()), addr(myAddress())]));
 $("btn-payout").onclick = () => guard("Payout", () =>
   invoke("payout_round", [u64(circleId())]));
+$("btn-claim").onclick = () => guard("Claim pending payout", () =>
+  invoke("claim_payout", [u64(circleId()), addr(myAddress())]));
+$("btn-claim-deposit").onclick = () => guard("Claim deposit refund", () =>
+  invoke("claim_deposit", [u64(circleId()), addr(myAddress())]));
 
 async function refreshState() {
   const c = await invoke("get_circle", [u64(circleId())], { simulateOnly: true });
   const status = ["Open", "Active", "Completed", "Cancelled"][Number(c.status)] ?? c.status;
-  const xlm = (s) => `${(Number(BigInt(s)) / 1e7).toLocaleString()} XLM`;
+  const nativeId = await nativeTokenId();
+  const unit = c.token === nativeId ? "XLM" : "asset units";
+  const xlm = (s) => `${(Number(BigInt(s)) / 1e7).toLocaleString()} ${unit}`;
+  $("proof-title").textContent = `Circle ${circleId()} — ${status} (live)`;
+  $("proof-sub").textContent = `${xlm(c.total_contributed)} contributed, ${xlm(c.total_paid_out)} paid out, ${c.members.length} members — read live from contract ${$("in-contract").value.trim().slice(0,8)}…, no wallet needed to look.`;
   const round = Number(c.current_round);
   const roundLabel = status === "Completed"
     ? `All ${c.members.length} rounds complete`
@@ -282,6 +305,10 @@ async function refreshState() {
   const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
   const stats = await Promise.all(c.members.map((m) =>
     invoke("get_member_stats", [u64(circleId()), addr(m)], { simulateOnly: true })));
+  const deposits = await Promise.all(c.members.map((m) =>
+    invoke("get_deposit", [u64(circleId()), addr(m)], { simulateOnly: true }).catch(() => 0)));
+  const pendings = await Promise.all(c.members.map((m) =>
+    invoke("get_pending_payout", [u64(circleId()), addr(m)], { simulateOnly: true }).catch(() => 0)));
   const paidNow = status === "Active"
     ? await Promise.all(c.members.map((m) =>
         invoke("has_paid", [u64(circleId()), u32(round), addr(m)], { simulateOnly: true })))
@@ -294,12 +321,13 @@ async function refreshState() {
       i === 0 ? '<span class="badge mut">organizer</span>' : "",
       status === "Active" && i === round ? '<span class="badge acc">next pot</span>' : "",
       st.received_pot ? '<span class="badge ok">pot received</span>' : "",
+      st.pot_withheld ? '<span class="badge bad">pot withheld (default)</span>' : "",
       paidNow[i] === true ? '<span class="badge ok">paid this round</span>' : "",
       paidNow[i] === false ? '<span class="badge bad">not paid yet</span>' : "",
     ].join(" ");
     return `<tr><td class="mono" title="${m}">${i + 1}. ${short(m)} ${badges}</td>
       <td>${st.rounds_paid}</td><td>${st.rounds_late}</td><td>${st.rounds_missed}</td>
-      <td>${xlm(st.total_contributed)}</td><td><strong>${rep}</strong></td></tr>`;
+      <td>${xlm(st.total_contributed)}</td><td>${xlm(deposits[i])}</td><td>${xlm(pendings[i])}</td><td><strong>${rep}</strong></td></tr>`;
   }).join("");
   $("state").innerHTML = `<table>
     <tr><td>Status</td><td><span class="badge ${status === "Completed" ? "ok" : status === "Active" ? "acc" : "mut"}">${status}</span></td></tr>
@@ -309,10 +337,12 @@ async function refreshState() {
     <tr><td>Current round</td><td>${roundLabel}</td></tr>
     <tr><td>Collected this round</td><td>${xlm(c.round_collected)} (${c.round_paid_count} paid)</td></tr>
     <tr><td>Total contributed / paid out</td><td>${xlm(c.total_contributed)} / ${xlm(c.total_paid_out)}</td></tr>
+    <tr><td>Deposit per member / held</td><td>${xlm(c.deposit_amount ?? 0)} / ${xlm(c.total_deposits_held ?? 0)}</td></tr>
+    <tr><td>Pending payouts owed</td><td>${xlm(c.total_pending_payouts ?? 0)}</td></tr>
   </table>
   <h3 style="margin:16px 0 6px;font-size:.95rem">Member reputation (on-chain)</h3>
   <table class="stats">
-    <tr><th>Member</th><th>Rounds paid</th><th>Late</th><th>Missed</th><th>Contributed</th><th>Paid record</th></tr>
+    <tr><th>Member</th><th>Rounds paid</th><th>Late</th><th>Missed</th><th>Contributed</th><th>Deposit held</th><th>Pending payout</th><th>Paid record</th></tr>
     ${rows}
   </table>`;
   return `circle ${circleId()}: ${status}, round ${roundLabel}`;
