@@ -86,12 +86,18 @@ frontend/index.html       Static testnet demo UI (Freighter or demo keypair)
 docs/index.html           Identical copy of frontend/index.html, served by
                           GitHub Pages as the live demo (keep both in sync)
 docs/demo.mp4             84-second demo video of the v2 testnet run
+docs/og-v2.png            Share image (og:image): v2 proof card, circle 0
+                          completed 90/90 test XLM, honest limits on the card
 docs/screenshot.png       Demo UI showing the completed v1 testnet circle
+                          (kept as v1 evidence; no longer the share image)
 scripts/demo-testnet.sh   Testnet demo via Stellar CLI (deploy + round 0)
 scripts/demo-testnet.mjs  Same via the JS SDK (writes testnet-proof.json)
 scripts/complete-circle.mjs  Finishes the remaining rounds of a demo circle
+scripts/wallet-e2e.mjs    Wallet-interface e2e run against the live v2
+                          contract (throwaway in-memory signer, see below)
 testnet-proof.json        Machine-readable proof of the v2 run (completed)
 testnet-proof-v1.json     Machine-readable proof of the v1 run (completed)
+wallet-e2e-proof.json     Machine-readable proof of the 25 Dec wallet run
 LICENSE                   MIT
 ```
 
@@ -229,17 +235,34 @@ Unit tests grew from 6 to 8 (new regression tests:
 
 ## Roadmap
 
-- Real community pilot on top of the hosted testnet demo (Freighter
-  connection is in the UI; it still needs testing against a real Freighter
-  install).
+Done since the first submission, so it is not listed as future work below:
+the hosted live demo, the v2 hardening redeploy, and the wallet-interface
+e2e run (25 Dec 2026, circle 1 — see Known limits for exactly what that
+does and does not prove).
+
+- Test the real Freighter browser-extension popup (connect approval,
+  signing prompt, network switch) in an actual browser install. The
+  frontend's Freighter code path is proven at the API-interface level;
+  the extension popup itself is the one untested hop. Then a small
+  community pilot on top of the hosted testnet demo.
+- Extend storage TTL on every entry point, including the contract
+  instance and code entries, so a circle left untouched for >~90 days
+  does not need a restore before it can proceed (see Known limits).
+- A skip/refund path for a payout transfer that cannot land (e.g. a
+  stablecoin recipient without a trustline), which today locks the round.
 - Circles denominated in an IDR stablecoin so contributions match how arisan
-  groups already think about money.
+  groups already think about money. The contract already takes the token
+  as a per-circle parameter, but only native XLM (via its SAC) has been
+  exercised on testnet; other SAC/SEP-41 assets are untested.
 - Randomized or auction-based payout order (some arisan groups bid for early
   turns); optional late fee that compensates the round's recipient.
-- Member reputation export (paid/late/missed history, already shown in the
-  UI) usable across circles.
-- Notifications before round deadlines; SEP-41 token support beyond SAC assets.
+- Member reputation export usable across circles. Per-circle
+  paid/late/missed stats are already on-chain and shown in the UI;
+  cross-circle identity and export are not built.
+- Notifications before round deadlines.
 - Security review and mainnet deployment with small-value community circles.
+  The current contract is testnet-only and unaudited; no mainnet date is
+  promised.
 
 ## Known limits, honestly
 
