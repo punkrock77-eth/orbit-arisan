@@ -27,7 +27,8 @@ of who paid late or skipped a round.
 
 OrbitArisan moves the money and the record-keeping into a Soroban contract:
 
-- An organizer creates a circle: contribution amount, member cap, round interval.
+- An organizer creates a circle: contribution amount, refundable security
+  deposit, member cap, round interval.
 - Members join while the circle is open. **Join order is the payout rotation.**
 - Once started, membership is frozen and every member contributes the fixed
   amount each round **into the contract**, never to the organizer.
@@ -35,14 +36,18 @@ OrbitArisan moves the money and the record-keeping into a Soroban contract:
   next member in rotation. There is no function that lets anyone — organizer
   included — withdraw escrowed funds to an arbitrary address.
 - A round pays out when everyone has contributed, **or** when the round
-  deadline passes. Non-payers cannot lock the circle, and since v4 they
-  cannot profit either: every member escrows a **deposit** at create/join,
+  deadline passes. Non-payers cannot lock the circle. Since v4, a
+  non-payer also cannot profit **when the deposit is at least
+  `(members − 1) × contribution`**: every member escrows a **deposit** at create/join,
   missed contributions are drawn from the defaulter's deposit so pots stay
   whole, any shortfall a defaulter caused earlier recipients is withheld
   from their own pot and split among the paid-up members who bore it, and
   remaining deposit is refundable after completion. A deposit of
   `(members − 1) × contribution` fully covers a first recipient who then
-  defaults; smaller deposits leave exposure the withhold rule compensates.
+  defaults. A smaller deposit does **not** support a cannot-profit claim:
+  it leaves residual exposure of up to
+  `(members − 1) × contribution − deposit` per early defaulter, which the
+  withhold rule can only compensate from that defaulter's later pot.
 - Late payments, missed rounds, totals, and pot receipt are tracked per member
   on-chain, giving the group a transparent reputation record.
 
@@ -78,9 +83,12 @@ Contract functions (`contracts/orbit-arisan/src/lib.rs`):
 
 Safety properties:
 
-- Escrowed funds can only leave through `payout_round` (or, in v3, a
-  recipient's `claim_payout` of a pot whose payout transfer failed), to the
-  predetermined recipient, for exactly the amount collected that round.
+- Pots can only leave through `payout_round` (or, in v3+, a recipient's
+  `claim_payout` of a pot whose payout transfer failed), to the
+  predetermined recipient. Deposits leave only as draws covering that
+  member's missed contributions or as that member's own `claim_deposit`
+  refund after completion/cancellation. There is no arbitrary-withdrawal
+  path.
   `claim_payout` has no destination parameter: a pending pot can only ever
   be paid to the member it is owed to.
 - Double payment in a round, non-member payment, joining a full/started
@@ -111,7 +119,8 @@ scripts/demo-v3-testnet.mjs  v3 payout-failure proof: custom-asset SAC,
 scripts/wallet-e2e.mjs    Wallet-interface e2e run against the live v2
                           contract (throwaway in-memory signer, see below)
 scripts/demo-v4-testnet.mjs  v4 default-enforcement proof: member 3 never
-                          pays, deposit draws keep honest members whole
+                          pays at a full (members−1)×contribution deposit;
+                          deposit draws keep honest members whole in that run
                           (throwaway keys, writes testnet-proof-v4.json)
 testnet-proof-v4.json     Machine-readable proof of the v4 run (completed)
 testnet-proof.json        Machine-readable proof of the v2 run (completed)
@@ -169,8 +178,8 @@ and fund it with Friendbot. **Testnet only.**
 ![OrbitArisan demo UI showing the completed v1 testnet circle and member reputation table](docs/screenshot.png)
 
 *Screenshot: the completed v1 circle (19 Dec 2026, contract `CCYKS7P5…ERCXG6`
-visible in the Contract ID field). The live demo now defaults to the v2
-contract below; the UI and final state are the same.*
+visible in the Contract ID field). The live demo now defaults to the
+v4 contract; the screenshot itself is v1 evidence, not the current UI.*
 
 ## Testnet proof (v1, 19 Dec 2026)
 
@@ -381,8 +390,10 @@ that in the contract, not in prose:
 
 Unit tests: 17/17, including the review's exact scenarios — never-payer
 last member and organizer-defaults-after-first-pot both end with every
-balance restored; a too-small deposit ends with the pot withheld and
-honest members whole.
+balance restored at a full `(members − 1) × contribution` deposit; the
+too-small-deposit test ends with the pot withheld and honest members
+whole in that specific scenario — it is not a general cannot-profit
+guarantee for under-collateralized circles.
 
 ### v4 testnet proof
 
@@ -390,7 +401,8 @@ honest members whole.
 contribution, 20 XLM deposit, 45-second rounds, member 3 never
 contributes. Deposit fills round 0–1 pots to the full 30 XLM; round 2
 pays the 20 XLM collected; honest members reclaim deposits and end
-whole (deployment/tx fees aside); the defaulter gains nothing.
+whole (deployment/tx fees aside); in this full-deposit run
+(20 XLM = `(3 − 1) × 10 XLM`) the defaulter gains nothing.
 Machine-readable proof: [`testnet-proof-v4.json`](testnet-proof-v4.json).
 Contract ID: `CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM` — explorer: https://stellar.expert/explorer/testnet/contract/CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM · Wasm hash: `6cee92401dedea5cb7e4247577d9a2df66921570424dfb63bbc89407681eb391`. All tx hashes are in the proof file.
 
@@ -416,8 +428,9 @@ trustline; frontend claim UI shipped with v4).
   stablecoin has.
 - Organizer approval / invite-only join (and member removal before start)
   in the contract, replacing today's open join + frontend warning +
-  cancel-before-start mitigation. Needs a new deployment and testnet
-  proof; not rushed into the current judging window.
+  cancel-before-start mitigation and closing the Sybil seat-stacking gap
+  below. Needs a new deployment and testnet proof; not rushed into the
+  current judging window.
 - Randomized or auction-based payout order (some arisan groups bid for early
   turns); optional late fee that compensates the round's recipient.
 - Member reputation export usable across circles. Per-circle
@@ -453,15 +466,28 @@ trustline; frontend claim UI shipped with v4).
   exposure is explicit: if the organizer sets a deposit below
   `(members − 1) × contribution`, a first recipient who defaults is only
   covered up to the deposit; the withhold rule compensates later pots but
-  cannot create money the deposit did not cover. Membership is still open
-  to anyone who knows the circle ID (no organizer approval/removal in the
-  v4 contract; the frontend mitigates with invite links, an
-  open-membership warning, and cancel-before-start with deposit refund,
-  and organizer approval / invite-only join is on the roadmap — it needs
-  a new deployment and proof run, deliberately not rushed into the
-  judging window), the organizer is still first in rotation (now
-  deposit-covered), and there is still no real-user pilot — all runs are
-  self-operated testnet demos.
+  cannot create money the deposit did not cover. So the honest claim is
+  conditional: cannot-profit / honest-made-whole holds at a deposit of at
+  least `(members − 1) × contribution`; below that, a defaulter can still
+  come out ahead by up to the uncovered residual. The demo UI rescales
+  its default deposit to full cover when contribution/member count
+  changes and warns when a manually entered deposit is
+  under-collateralized.
+- **Open membership and Sybil seat-stacking are not solved in v4.**
+  Anyone who knows the circle ID can join while a circle is open; there
+  is no organizer approval or member removal in the contract. One person
+  can also control several addresses and take several seats — including
+  early payout seats — because identity is not verified and reputation is
+  per address, not per person. Each seat must escrow its own deposit, so
+  seat-stacking is bonded seat by seat, but at an under-collateralized
+  deposit stacked early seats multiply the residual exposure above. The
+  frontend mitigates only with invite links, an open-membership/Sybil
+  warning, and cancel-before-start with deposit refund. Organizer
+  approval / invite-only join is on the roadmap — it needs a new
+  deployment and proof run, deliberately not rushed into the judging
+  window. The organizer is still first in rotation (deposit-covered only
+  to the extent above), and there is still no real-user pilot — all runs
+  are self-operated testnet demos.
 - Testnet demo, unaudited, no real funds.
 - **Wallet flow tested at the API-interface level and in the real extension.**
   On 25 Dec 2026 the frontend's Freighter code path (`isConnected` →

@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>OrbitArisan — rotating savings circles on Stellar</title>
-<meta name="description" content="OrbitArisan escrows rotating savings circles (arisan) in a Soroban contract on Stellar testnet, so the organizer never holds the pot. Testnet demo, unaudited, no real funds. Deposit-backed default enforcement: a member who never pays cannot profit, honest members are made whole." />
+<meta name="description" content="OrbitArisan escrows rotating savings circles (arisan) in a Soroban contract on Stellar testnet, so the organizer never holds the pot. Testnet demo, unaudited, no real funds. Deposit-backed default enforcement: at a deposit of at least (members-1) x contribution, a member who never pays cannot profit; a smaller deposit leaves residual exposure." />
 <link rel="canonical" href="https://punkrock77-eth.github.io/orbit-arisan/" />
 <meta name="author" content="punkrock77-eth" />
 <meta name="theme-color" content="#0b1020" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="OrbitArisan" />
 <meta property="og:title" content="OrbitArisan — rotating savings circles on Stellar" />
-<meta property="og:description" content="Arisan pots escrowed by a Soroban contract instead of the organizer. Stellar testnet demo, unaudited. Deposit-backed default enforcement on testnet." />
+<meta property="og:description" content="Arisan pots escrowed by a Soroban contract instead of the organizer. Stellar testnet demo, unaudited. Deposit-backed default enforcement on testnet; cannot-profit only at a deposit of at least (members-1) x contribution." />
 <meta property="og:url" content="https://punkrock77-eth.github.io/orbit-arisan/" />
 <meta property="og:image" content="https://punkrock77-eth.github.io/orbit-arisan/og-v2.png" />
 <meta property="og:image:width" content="1200" />
@@ -60,6 +60,10 @@
     Members contribute a fixed amount each round; each round the whole pot goes to the next
     member in rotation. The organizer never holds the money — the contract does.
     Running on <strong>Stellar testnet</strong> with test XLM only.
+    Default enforcement is deposit-bounded: a non-payer cannot profit only when the
+    deposit is at least (members−1) × contribution; a smaller deposit leaves residual
+    exposure, and open membership means one person can stack several seats (Sybil) —
+    each seat escrows its own deposit, but identity is not verified.
   </p>
 
   <div class="card"><h2 id="proof-title">Live circle state</h2><p class="mut" id="proof-sub" style="margin:0">Read live from the contract, no wallet needed to look.</p><div id="state" style="margin-top:14px">Loading…</div></div>
@@ -83,7 +87,7 @@
       <div id="wrap-token" style="display:none"><label for="in-token">Asset SAC contract ID (members need a trustline + balance)</label><input id="in-token" class="mono" placeholder="C…"></div>
       <div><label for="in-contribution" id="lbl-contribution">Contribution per round (XLM)</label><input id="in-contribution" type="number" value="10" min="0.0000001" step="any"></div>
       <div><label for="in-members">Max members</label><input id="in-members" type="number" value="3" min="2" max="50"></div>
-      <div><label for="in-deposit" id="lbl-deposit">Deposit per member (XLM) — covers missed rounds; (members−1)×contribution fully covers a first-recipient default</label><input id="in-deposit" type="number" value="20" min="0" step="any"></div>
+      <div><label for="in-deposit" id="lbl-deposit">Deposit per member (XLM) — default rescales to full cover, (members−1)×contribution</label><input id="in-deposit" type="number" value="20" min="0" step="any"><p class="mut" id="deposit-warn" style="margin:6px 0 0;font-size:.82rem"></p></div>
       <div><label for="in-days">Round interval (days)</label><input id="in-days" type="number" value="7" min="0.0001" max="366" step="any"></div>
       <div><label for="in-contract">Contract ID</label><input id="in-contract" class="mono" value="CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM"></div>
     </div>
@@ -95,10 +99,12 @@
     <label for="in-circle">Circle ID</label>
     <input id="in-circle" type="number" value="0" min="0">
     <p class="mut" style="margin:10px 0 0">Invite members with the link below — it carries the contract and circle ID.
-    Membership is open on-chain: anyone who knows the circle ID can join while it is open, so the organizer
-    must check the member list above before pressing Start. If a stranger takes a slot, cancel before starting
-    (deposits are refundable after cancellation) and create a fresh circle. Organizer approval / invite-only
-    join is not in the v4 contract yet — see Known limits in the README.</p>
+    Membership is open on-chain: anyone who knows the circle ID can join while it is open, and one person
+    can control several addresses and stack seats, including early payout seats (Sybil seat-stacking;
+    identity is not verified, reputation is per address, though each seat escrows its own deposit).
+    The organizer must check the member list above before pressing Start. If a stranger takes a slot,
+    cancel before starting (deposits are refundable after cancellation) and create a fresh circle.
+    Organizer approval / invite-only join is not in the v4 contract yet — see Known limits in the README.</p>
     <button id="btn-invite" class="secondary">Copy invite link</button>
     <div>
       <button id="btn-join" disabled>Join</button>
@@ -276,8 +282,41 @@ $("in-asset").onchange = () => {
   $("wrap-token").style.display = custom ? "" : "none";
   const unit = custom ? "asset units" : "XLM";
   $("lbl-contribution").textContent = `Contribution per round (${unit})`;
-  $("lbl-deposit").textContent = `Deposit per member (${unit}) — covers missed rounds; (members−1)×contribution fully covers a first-recipient default`;
+  $("lbl-deposit").textContent = `Deposit per member (${unit}) — default rescales to full cover, (members−1)×contribution`;
+  updateDepositWarning();
 };
+
+// Deposit default rescales to full cover (members-1)*contribution whenever
+// contribution or member count changes. A manually lowered deposit is kept,
+// but warned about: below full cover the cannot-profit claim does not hold.
+let depositTouched = false;
+$("in-deposit").addEventListener("input", () => { depositTouched = true; updateDepositWarning(); });
+function fullCoverDeposit() {
+  const contribution = parseFloat($("in-contribution").value) || 0;
+  const members = Math.max(2, parseInt($("in-members").value, 10) || 2);
+  return (members - 1) * contribution;
+}
+function updateDepositWarning() {
+  const full = fullCoverDeposit();
+  const deposit = parseFloat($("in-deposit").value) || 0;
+  const unit = $("in-asset").value === "custom" ? "asset units" : "XLM";
+  const el = $("deposit-warn");
+  if (deposit + 1e-9 >= full) {
+    el.textContent = `Full cover: deposit >= (members-1) x contribution (${full} ${unit}). At this level a non-payer cannot profit.`;
+    el.className = "ok";
+  } else {
+    el.textContent = `Under-collateralized: full cover is ${full} ${unit}. Below that, a defaulter can still come out ahead by up to ${(full - deposit).toFixed(7).replace(/0+$/, "").replace(/\.$/, "")} ${unit}; cannot-profit does not hold.`;
+    el.className = "bad";
+  }
+  el.style.margin = "6px 0 0"; el.style.fontSize = ".82rem";
+}
+for (const id of ["in-contribution", "in-members"]) {
+  $(id).addEventListener("input", () => {
+    if (!depositTouched) $("in-deposit").value = fullCoverDeposit();
+    updateDepositWarning();
+  });
+}
+updateDepositWarning();
 
 $("btn-invite").onclick = async () => {
   const url = `${location.origin}${location.pathname}?contract=${encodeURIComponent($("in-contract").value.trim())}&circle=${encodeURIComponent(circleId())}`;
