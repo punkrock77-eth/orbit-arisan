@@ -65,13 +65,17 @@ Contract functions (`contracts/orbit-arisan/src/lib.rs`):
 | `start_circle(circle_id, organizer)` | organizer | Freeze membership, start round 0 |
 | `cancel_circle(circle_id, organizer)` | organizer | Cancel before start only — active circles cannot be cancelled |
 | `contribute(circle_id, member)` | member | Pay this round's fixed amount into escrow; late flag recorded |
-| `payout_round(circle_id)` | anyone | Release the pot to the next member in rotation |
-| `get_circle`, `has_paid`, `get_contribution`, `get_member_stats`, `next_recipient`, `circle_count` | anyone | Read state |
+| `payout_round(circle_id)` | anyone | Release the pot to the next member in rotation; if the transfer fails, the round still advances and the pot becomes a pending payout (v3) |
+| `claim_payout(circle_id, recipient)` | recipient | Claim a pending payout whose `payout_round` transfer failed; funds can only go to the recipient (v3) |
+| `get_circle`, `has_paid`, `get_contribution`, `get_member_stats`, `next_recipient`, `circle_count`, `get_pending_payout` | anyone | Read state |
 
 Safety properties:
 
-- Escrowed funds can only leave through `payout_round`, to the predetermined
-  recipient, for exactly the amount collected that round.
+- Escrowed funds can only leave through `payout_round` (or, in v3, a
+  recipient's `claim_payout` of a pot whose payout transfer failed), to the
+  predetermined recipient, for exactly the amount collected that round.
+  `claim_payout` has no destination parameter: a pending pot can only ever
+  be paid to the member it is owed to.
 - Double payment in a round, non-member payment, joining a full/started
   circle, and organizer-only actions by others are all rejected with typed
   errors.
@@ -93,11 +97,21 @@ docs/screenshot.png       Demo UI showing the completed v1 testnet circle
 scripts/demo-testnet.sh   Testnet demo via Stellar CLI (deploy + round 0)
 scripts/demo-testnet.mjs  Same via the JS SDK (writes testnet-proof.json)
 scripts/complete-circle.mjs  Finishes the remaining rounds of a demo circle
+scripts/demo-v3-testnet.mjs  v3 payout-failure proof: custom-asset SAC,
+                          recipient trustline removed before payout,
+                          pending pot claimed after restore (throwaway
+                          in-memory keys, writes testnet-proof-v3.json)
 scripts/wallet-e2e.mjs    Wallet-interface e2e run against the live v2
                           contract (throwaway in-memory signer, see below)
 testnet-proof.json        Machine-readable proof of the v2 run (completed)
 testnet-proof-v1.json     Machine-readable proof of the v1 run (completed)
 wallet-e2e-proof.json     Machine-readable proof of the 25 Dec wallet run
+extension-e2e-proof.json  Real extension popup run, localhost origin (25 Dec)
+hosted-proof.json         Real extension popup run on the hosted origin:
+                          full 2-member circle 3 completed (25 Dec)
+docs/hosted-*.png         Connect/confirm popup + completed circle 3 shots
+docs/hosted-extension-demo.mp4  57s screencast (4x) of the hosted run
+testnet-proof-v3.json     Machine-readable proof of the v3 run (below)
 LICENSE                   MIT
 ```
 
@@ -109,8 +123,10 @@ Prerequisites: Rust (stable) with the `wasm32v1-none` target, and the
 ```bash
 rustup target add wasm32v1-none
 
-# Unit tests (full rotation, deadline payout + miss recording, late payment,
-# double-pay/non-member rejection, membership rules, parameter validation)
+# Unit tests (12: full rotation, deadline payout + miss recording, late
+# payment, double-pay/non-member rejection, membership rules, parameter
+# validation, failing payout -> pending pot -> claim, claim after
+# completion, claim auth)
 cargo test
 
 # Build the contract Wasm
@@ -233,27 +249,112 @@ Unit tests grew from 6 to 8 (new regression tests:
 | Payout round 2 | `61ffc5ff08bc68dfd9556ce190f2ca0ec599105601ba5591fab345c584826d3a` |
 
 
+## Payout-failure fallback (v3, 25 Dec 2026) — pending pot + claim
+
+v1/v2 had one lock left: if the token transfer in `payout_round` failed
+(the realistic case is a stablecoin recipient without a trustline, or a
+frozen account), the invocation reverted and the round could not advance
+until the recipient could receive. v3 closes that without opening a
+withdrawal path:
+
+- `payout_round` first credits the pot to the recipient as a **pending
+  payout** and advances the round (checks-effects-interactions), then
+  attempts the transfer with `try_transfer`. On success the pending credit
+  is settled in the same call — the happy path is unchanged. On failure
+  the round has still advanced, a `PayoutPending` event is emitted, and
+  the pot stays escrowed, owed to exactly that recipient.
+- `claim_payout(circle_id, recipient)` lets the recipient pull the pending
+  pot later (recipient auth required, no destination parameter, works
+  after the circle completes). If the transfer still fails it returns the
+  typed error `PayoutTransferFailed` and the pending amount remains
+  claimable; claiming with nothing pending returns `NoPendingPayout`.
+- Accounting stays exact and auditable: `total_paid_out` counts only pots
+  that actually arrived, `total_pending_payouts` counts pots owed, and
+  `total_contributed == total_paid_out + total_pending_payouts +
+  round_collected` holds at all times. `received_pot` is set only when
+  funds actually arrive, directly or via claim.
+- There is deliberately **no expiry, refund, or redirect**: if a recipient
+  never becomes able to receive, their pot stays escrowed for them. That
+  is the price of having no arbitrary-withdrawal function.
+
+Unit tests grew from 8 to 12, including a mock token whose transfers to a
+blocked recipient fail: pending credit + round advance, blocked claim
+leaving the pot intact, later rounds proceeding, claim after completion,
+double-claim rejection, and claim auth. `cargo test` passes 12/12.
+
+### v3 testnet proof
+
+Exercised on Stellar testnet on 25 Dec 2026 with a custom asset (ARISAN,
+throwaway issuer) so the failure is real, not simulated: the round-0
+recipient removed their ARISAN trustline before payout. `payout_round`
+succeeded with the 30 ARISAN pot recorded as pending
+(`current_round: 1`, `total_paid_out: 0`, `total_pending_payouts:
+300000000`, `get_pending_payout(organizer): 300000000`); `claim_payout`
+while the trustline was missing failed in simulation with contract error
+#15 (`PayoutTransferFailed`); after restoring the trustline the claim paid
+exactly `300000000`. Rounds 1–2 then completed normally: final state
+`Completed`, 90 ARISAN contributed / 90 paid out / 0 pending. All 30
+transactions below were verified successful on Horizon testnet
+(machine-readable proof in [`testnet-proof-v3.json`](testnet-proof-v3.json),
+rerun: `scripts/demo-v3-testnet.mjs`, throwaway in-memory keys). The live
+demo frontend still defaults to the v2 contract and does not surface
+pending payouts or a claim button yet; v3 is a separate deployment, and
+the v1/v2 contracts and proofs above are unchanged.
+
+- Contract ID: `CDPCXWAZFYU25BXC247DXDVOLQ5TGKLPNUZB4ANRA2P45X7RHMMUYOTE`
+- Explorer: https://stellar.expert/explorer/testnet/contract/CDPCXWAZFYU25BXC247DXDVOLQ5TGKLPNUZB4ANRA2P45X7RHMMUYOTE
+- Wasm hash: `ad06e9e108e0d19d84e30b2ce491be37bda396f699b689c20c831d5359a37202`
+- ARISAN SAC: `CCR5GTSLLTSZBHD24MPFKZR6BU5WPBV7YHMYDINXLJ4R66X3XYA5WONQ` (issuer `GD26OKNRPLZOJ3HXUQ2GM6DLMYWXB5BOVFE4UA3TU4YXQ4XN7G4N2EWK`)
+- Demo circle ID: `0` — 3 members, 10 ARISAN contribution, 7-day rounds
+
+| Step | Transaction |
+|---|---|
+| Trustlines + issuer funding (organizer / member 2 / member 3) | `20125af76ecca0e02ae88877f2be2f9044efb6d0ad096541e64d528b78f0fdf0` / `2228cc703852a360eddf20b09a4846830d19383e9ddf37d2a81debc0ab87f566` / `915f0d4c54d6d421340f9edbde7e52a05e3f2b43085c6f1e960ae21e57218de7` / `3a1be4b62dbd090c7806a0df8315217d51c601002afd04b4ba42ccbc58194658` / `66692debb981da196e2e29270b88896189d64cd5118957f3e4b9da7edab6abca` / `47d4c8bb1275d8163416dd96975d5a2c42eb3717e4794d232c360579fe08a1e2` |
+| Deploy ARISAN SAC | `9ce8601b0b5d75e6efcc33793561358834fb2b3e7cb48745e5ebfe0f11b3ea79` |
+| Upload Wasm | `4d7c4618cb5dcb6191a460d2cf51d596b41c553a0a037ea5ed1329c651e030fd` |
+| Create contract | `058dbf15ead44b40295bad83d4319fef3be9c868215ebbe8c256e9a7391094be` |
+| Create circle | `c90ad03a0b9d67944366bcc65fa08d4c6a08888d81968d64a15977ea1fbcc7c9` |
+| Join (member 2 / member 3) | `91e624e00d5a5d414d918d3cbbc74b79ce58718b4b08ea02cd6be7f058f145f2` / `66e2daa1b4329f788db0ac3d235caa1195ca0095f635aae13c3587d4ff93fd6e` |
+| Start circle | `f06771d57f25c22594e5fcaa9f2f6cd079b6a7f88f84116c06d20fa3d80cc382` |
+| Contribute round 0 (organizer / member 2 / member 3) | `e0d318f326276cdb49331e90b04aaa8d1ba525c079d49f3278adefe22e5d1a5a` / `71cfd376ab72f5b1b6e6f83254b89c61ded99b57ab72fc8300e19046ac56a24e` / `c87975e58eabe5aed8ac28ed424d1984f9a793f900a6505ff7e27a8b0a18f1a6` |
+| Organizer returns 20 ARISAN + removes trustline | `17ac751dbfe16ddc1221b4b41563e37165d752c7a7d257432b6fc7b17eeefb42` / `847bcc74147e08fb1d44a040b09ba133ca44a1f219af184bde7b2e2de1b0cd68` |
+| Payout round 0 — transfer fails, pot pending, round advances | `ad0f93e36edf1cde7ed98b9c8e857cbe6ce555f1d51bf82af140b20053f8d83a` |
+| Organizer restores trustline | `8c9392b6dddb409d7e6b33bac7e3f227f3577a28ea598402f97bce5d215e8a39` |
+| Claim pending pot (30 ARISAN) | `c50c2ffc3a04b9f22123397455b31c33eed873926cac38230a02414bb183c52f` |
+| Issuer returns 20 ARISAN to organizer | `9fb13a9e186c568bcac72def44899f2a38c2c9869d75ee2bb7b8a36f4f1a36cb` |
+| Contribute round 1 | `ca604b9822a250ba65646fe5458223d405e2d3418782f6b26dea8bf01907ecb5` / `6a8981df8b83736b3a40053af29c3b2dc21f7cda171b82f53572a880734e2c20` / `36a7a413bcb179ce30006f8c56a8d68231a063aaaa9700ac34306f452e0081c3` |
+| Payout round 1 | `e1b6a53f5fb299e898d961faabeccec81f2d66d73c8df6a65b07aa51c637da87` |
+| Contribute round 2 | `dd0ff38336d1fd6e84873b06d8c2d3b5c87e9c859084efba504acb88ebae9345` / `41c22b46afe7f788174b4b6ec784be0e2ee2342e7cccae1a3cec34fe67c14fc9` / `366c1810ae52f90a767263e830d2701d4b10b89d16150d4984f92dde9eb1203b` |
+| Payout round 2 | `029692e6b49658e572bbdb5dc90f541b080b5a2d8afc5c839a893d983c38f478` |
+
+One operational finding from this run, worth knowing before building a
+client on v3: simulation under-counted write bytes for `payout_round`'s
+transfer-failure branch (1000 specified vs 1224 actually written), so an
+unpadded transaction failed its byte-write budget even though the
+contract itself returned successfully and emitted `PayoutPending`.
+`scripts/demo-v3-testnet.mjs` pads simulated resources; other clients
+calling `payout_round`/`claim_payout` should do the same.
+
 ## Roadmap
 
 Done since the first submission, so it is not listed as future work below:
-the hosted live demo, the v2 hardening redeploy, and the wallet-interface
+the hosted live demo, the v2 hardening redeploy, the wallet-interface
 e2e run (25 Dec 2026, circle 1 — see Known limits for exactly what that
-does and does not prove).
+does and does not prove), and the v3 payout-failure fallback
+(pending pot + `claim_payout`, proven on testnet with a removed
+trustline; frontend claim UI is still future work).
 
-- Test the real Freighter browser-extension popup (connect approval,
-  signing prompt, network switch) in an actual browser install. The
-  frontend's Freighter code path is proven at the API-interface level;
-  the extension popup itself is the one untested hop. Then a small
-  community pilot on top of the hosted testnet demo.
+- Small community pilot on top of the hosted testnet demo. (The real
+  Varial/Freighter extension popup — connect approval, signing prompt,
+  network switch — was exercised on 25 Dec 2026; see Known limits.)
 - Extend storage TTL on every entry point, including the contract
   instance and code entries, so a circle left untouched for >~90 days
   does not need a restore before it can proceed (see Known limits).
-- A skip/refund path for a payout transfer that cannot land (e.g. a
-  stablecoin recipient without a trustline), which today locks the round.
 - Circles denominated in an IDR stablecoin so contributions match how arisan
-  groups already think about money. The contract already takes the token
-  as a per-circle parameter, but only native XLM (via its SAC) has been
-  exercised on testnet; other SAC/SEP-41 assets are untested.
+  groups already think about money. The contract takes the token as a
+  per-circle parameter; native XLM (v1/v2) and a custom-asset SAC (v3
+  ARISAN test asset) have been exercised on testnet, but no real
+  stablecoin has.
 - Randomized or auction-based payout order (some arisan groups bid for early
   turns); optional late fee that compensates the round's recipient.
 - Member reputation export usable across circles. Per-circle
@@ -267,10 +368,24 @@ does and does not prove).
 ## Known limits, honestly
 
 - **TTL is extended, not solved forever.** Writes extend persistent entries to ~90 days, but the contract instance TTL is only extended in `create_circle`, the code entry TTL is not extended anywhere, and the maximum round interval is 366 days — longer than one extension. A circle left untouched for >~90 days can still have entries archived and needs a restore (or a touch transaction) before it can proceed. v2 does not yet extend TTL on every entry point.
-- **A failing payout transfer locks the round.** `payout_round` has no skip/refund path: if the token transfer to the recipient fails (e.g. a future stablecoin recipient without a trustline, or a frozen account), the invocation reverts and the pot stays escrowed until the recipient can receive. Native XLM circles are not affected in practice; stablecoin circles inherit this risk.
+- **A failing payout transfer locks the round in v1/v2; v3 defers it.**
+  In v1/v2, if the token transfer to the recipient fails (e.g. a
+  stablecoin recipient without a trustline, or a frozen account), the
+  invocation reverts and the pot stays escrowed until the recipient can
+  receive. v3 instead records the pot as a pending payout and advances
+  the round; the recipient claims later with `claim_payout`. Remaining
+  v3 limits: a pending pot has no expiry or refund — if the recipient
+  never can receive, it stays escrowed for them indefinitely; claiming
+  needs the recipient's own signed transaction; the demo frontend does
+  not surface pending payouts or a claim button yet and still defaults
+  to the v2 contract; and clients should pad simulated transaction
+  resources, because simulation under-counted write bytes on the
+  transfer-failure branch in our testnet run (see v3 proof). A failing
+  *contribution* transfer still reverts that contribution — no funds are
+  taken, the member can retry, and the deadline payout path is unaffected.
 - **No collateral against member default.** The contract records misses and pays out what was collected, but it cannot force future contributions. Quantified worst case in the demo shape (3 members, 10 XLM): the organizer receives the 30 XLM round-0 pot after contributing 10, then defaults; net +20 XLM, the other two members are each −10 XLM with only the on-chain reputation record as recourse. Arisan trust is reduced and recorded, not eliminated.
 - Testnet demo, unaudited, no real funds.
-- **Wallet flow tested at the API-interface level, not in the real extension.**
+- **Wallet flow tested at the API-interface level and in the real extension.**
   On 25 Dec 2026 the frontend's Freighter code path (`isConnected` →
   `requestAccess` → `signTransaction` with the testnet passphrase) was driven
   end-to-end against the live v2 contract by an in-memory throwaway-keypair
@@ -278,7 +393,35 @@ does and does not prove).
   1 XLM/round) ran create → join → start → contribute ×2 → payout ×2 to
   `Completed`, 4 XLM in / 4 XLM out, 9 successful transactions, wrong-network
   signing rejected (proof: `wallet-e2e-proof.json`, rerun:
-  `scripts/wallet-e2e.mjs`). What this does **not** prove: the real Freighter
-  browser-extension popup (connect approval, signing prompt, network switch)
-  — no extension exists in our test environment, so that last hop is still
-  untested and we do not claim otherwise.
+  `scripts/wallet-e2e.mjs`). Later the same day the real Varial (formerly
+  Freighter) extension v5.54.0 — official `stellar/freighter` release build,
+  digest-verified — was loaded into Chromium: throwaway wallet created in
+  the popup (recovery phrase never displayed), network switched to Test
+  Net in settings, demo connect approved in the real Connection Request
+  popup, Friendbot funding, and `create_circle` approved in the real
+  Confirm Transaction popup, confirmed on testnet as circle id 2, tx
+  `6da5cf76c810507f5cc23fd33b35c0e77fe5a3bb22ca67f07e4591c1010a0e66`
+  (proof: `extension-e2e-proof.json`). That run was on a localhost origin
+  (the test VM proxy blocks credentialed-proxy Chromium from the hosted
+  origin) with one popup-signed transaction. Later on 25 Dec 2026 the
+  hosted origin itself was exercised end-to-end with the same real
+  extension: <https://punkrock77-eth.github.io/orbit-arisan/> loaded live
+  (CDN libraries, RPC, Horizon, Friendbot all fetched, nothing vendored
+  or mocked; a local CONNECT forwarder supplied the VM proxy credentials
+  Chromium cannot use itself, TLS to github.io stayed end-to-end), the
+  Connection Request popup showed origin `punkrock77-eth.github.io` on
+  Test Net, and a full 2-member circle (id 3, 1 XLM/round) ran create →
+  join → start → contribute ×2 → payout ×2 to `Completed`, 4 XLM in /
+  4 XLM out, all 11 transactions successful on Horizon (ledgers
+  6431122–6431164). Every organizer transaction — create, start, both
+  contributions, both payouts — was approved in the real Confirm
+  Transaction popup; member 2 signed with the demo's in-page throwaway
+  keypair, so second-extension-account switching is still untested
+  (proof: `hosted-proof.json`, screencast:
+  `docs/hosted-extension-demo.mp4`, screenshots:
+  `docs/hosted-connect-popup.png`, `docs/hosted-confirm-popup.png`,
+  `docs/hosted-circle3-completed.png`). One UX warning from an aborted
+  attempt the same day: connecting while the extension is still set to
+  Main Net shows "This site was flagged as malicious" with a "Connect
+  anyway" option; switching the extension to Test Net first gives the
+  normal Connect prompt.

@@ -1,0 +1,95 @@
+{
+  "circleId": "3",
+  "contractId": "CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO",
+  "contributionXlmPerRound": 1,
+  "evidence": {
+    "screencast": "docs/hosted-extension-demo.mp4 (57s, 4x speed; hosted page only \u2014 extension popups are separate windows and are shown in the screenshots)",
+    "screenshots": [
+      "docs/hosted-connect-popup.png (Connection Request, punkrock77-eth.github.io, Test Net)",
+      "docs/hosted-confirm-popup.png (Confirm Transaction for create_circle, punkrock77-eth.github.io, Test Net, fee shown)",
+      "docs/hosted-circle3-completed.png (hosted page showing circle 3 Completed, 4 XLM in / 4 XLM out; the card heading text is a static 'circle 0' label, the state table below it is circle 3)"
+    ]
+  },
+  "finalState": {
+    "memberStats": "both members rounds_paid 2, rounds_late 0, rounds_missed 0, contributed 2 XLM, received_pot true (read back on the hosted page, circle id 3)",
+    "members": "2/2",
+    "status": "Completed",
+    "totalContributedXlm": 4,
+    "totalPaidOutXlm": 4
+  },
+  "horizonVerified": "all 11 transactions successful=true on horizon-testnet.stellar.org, ledgers 6431122-6431164, 2026-12-25T06:14:29Z to 2026-12-25T06:17:59Z; source accounts match organizer/member2 as labelled",
+  "limits": "One full 2-member circle on the hosted origin; member 2 signed with the in-page demo keypair, not a second extension account, so multi-account extension switching is untested. In an earlier aborted attempt the same day, connecting while the extension was still set to Main Net showed a 'This site was flagged as malicious' warning with 'Connect anyway'; the completed run switched to Test Net first and got the normal Connect prompt. Testnet only, throwaway funds.",
+  "members": {
+    "member2DemoKeypair": "GBI2JLFYHIXQP5TS2GSG7GWGU66ODERLBK3IKUVZ5K22QPKJKSY3QOUH",
+    "organizerExtensionWallet": "GCMCL4MUAU3KFMQUGE3DFQAYOVPCPWALGC65TMIXCXJRXUVS66QUX56U"
+  },
+  "method": "Real Varial (formerly Freighter) browser extension v5.54.0, official stellar/freighter GitHub release asset build-5.54.0.zip, sha256 5c3d16c34ea1855543bcd9b2fbd243e413c1d16af51c7acefd78ac4cef1f6d84 (matches GitHub API digest), loaded unpacked into Chromium 145 (Chrome for Testing 145.0.7632.6) persistent profile, driven by Playwright. The hosted GitHub Pages demo itself was opened (not localhost, no vendored libraries: CDN scripts, Soroban RPC, Horizon and Friendbot all fetched live). Throwaway wallet created in the extension popup; recovery phrase was never displayed ('Do this later'), password generated in memory only, profile deleted after the run. Network switched to Test Net in extension settings (Current Network select) before connecting.",
+  "network": "testnet",
+  "origin": "https://punkrock77-eth.github.io/orbit-arisan/",
+  "originHttpStatus": 200,
+  "proxyWorkaround": "The test VM egress proxy requires Basic-auth credentials that Chromium cannot use from --proxy-server (ERR_TUNNEL_CONNECTION_FAILED / ERR_NO_SUPPORTED_PROXIES in earlier attempts, which is why the first extension run used localhost). Workaround used here: a local CONNECT forwarder on 127.0.0.1 that injects the VM proxy credentials upstream, plus the VM egress CA imported into the throwaway browser profile's NSS store. TLS to github.io stayed end-to-end through CONNECT tunnels; the page origin, certificate hostname and all frontend code were the real hosted ones. No request interception, no mocked responses, no certificate-error bypass flag.",
+  "ranAt": "2026-12-25",
+  "secrets": "no seed displayed, written, or logged; throwaway password in memory only; browser profile deleted after run",
+  "signing": {
+    "demoKeypairSigned": [
+      "join",
+      "contribute round 0 (member 2)",
+      "contribute round 1 (member 2)"
+    ],
+    "note": "Member 2 used the demo's built-in throwaway keypair (generated in the hosted page), not a second extension account. Every organizer transaction, including both payouts, was approved in the real extension Confirm Transaction popup showing origin punkrock77-eth.github.io and Network: Test Net. The initial connect was approved in the real Connection Request popup for punkrock77-eth.github.io on Test Net; later reconnects after page reloads were already authorized and showed no popup.",
+    "popupSigned": [
+      "create_circle",
+      "start_circle",
+      "contribute round 0 (organizer)",
+      "payout_round 0",
+      "contribute round 1 (organizer)",
+      "payout_round 1"
+    ]
+  },
+  "txs": {
+    "contributeRound0Member2": {
+      "hash": "a9171e3172040d154208a90a77d4b464971b049770fc08af0460b2ed7c23d808",
+      "ledger": 6431143
+    },
+    "contributeRound0Organizer": {
+      "hash": "097c4c846f10df87933e386c04207c1dfb9c7be6f852a8543c3b31ddf80cfc6c",
+      "ledger": 6431141
+    },
+    "contributeRound1Member2": {
+      "hash": "88b99db01293f26904fef82219acbac5260f00c8f63e6ec194c9d8024726bdb8",
+      "ledger": 6431153
+    },
+    "contributeRound1Organizer": {
+      "hash": "062cdd4620e4660bc2b0af2a7b904b4a244f2634596ee5e9de1e80d781c062f4",
+      "ledger": 6431161
+    },
+    "createCircle": {
+      "hash": "f0fa9a064827e0fa9141cd079332788e6f1e2b5fe873a25879b0f312be80eef8",
+      "ledger": 6431126
+    },
+    "friendbotMember2": {
+      "hash": "df97db2232b3f7a100dc0b5c3393313e0dd65621da42aafc1f07481bb38bdf2f",
+      "ledger": 6431127
+    },
+    "friendbotOrganizer": {
+      "hash": "5a9c24226d392a402e88eca4e9bc8338c07fd1e567bdc46927e2ef3271216654",
+      "ledger": 6431122
+    },
+    "join": {
+      "hash": "b82225e27e63502a2778b95bd9cc4395de6f530ab5de7ce9796213033215f274",
+      "ledger": 6431129
+    },
+    "payoutRound0": {
+      "hash": "3f31b63dd00170ba95b5f9bff004ece899c15ea138a74c6eafc66d18f29f4535",
+      "ledger": 6431151
+    },
+    "payoutRound1": {
+      "hash": "93988960edfc69e3c4dc4a7262803e79108a8928d409e649b5335120685c345b",
+      "ledger": 6431164
+    },
+    "start": {
+      "hash": "5b7c1bf2e8ed77b9eb15b853872c4b6b90a08f5ca6056c397b7e999154fba958",
+      "ledger": 6431137
+    }
+  }
+}

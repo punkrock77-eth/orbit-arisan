@@ -1,0 +1,23 @@
+{
+  "contractId": "CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO",
+  "createCircleLedger": 6430119,
+  "createCircleTx": "6da5cf76c810507f5cc23fd33b35c0e77fe5a3bb22ca67f07e4591c1010a0e66",
+  "extension": "Varial Wallet 5.54.0 (Manifest V3, permissions: storage, alarms, sidePanel)",
+  "friendbotTx": "ed048c476b9d61115f43b48a8a1c3a2f8587b918c60fd55d8495e51b263b6511",
+  "horizonVerified": "successful=true, 2026-12-25T04:50:54Z",
+  "limits": "Hosted demo origin (github.io) not exercised from this VM; same frontend code on localhost origin. One create_circle transaction signed via popup; full multi-member circle via popup not run (covered at API-interface level in wallet-e2e-proof.json).",
+  "method": "Real Varial (formerly Freighter) browser extension v5.54.0, official stellar/freighter GitHub release asset build-5.54.0.zip, sha256 5c3d16c34ea1855543bcd9b2fbd243e413c1d16af51c7acefd78ac4cef1f6d84 (matches GitHub API digest), loaded unpacked into Chromium 145 persistent profile. Throwaway wallet created in the extension popup; recovery phrase was never displayed ('Do this later'), password generated in memory only, profile deleted after the run. Network switched to Test Net in extension settings. Demo frontend served locally (identical code, CDN libraries vendored) because the test VM proxy blocks Chromium from the hosted origin; Stellar RPC/Horizon/Friendbot calls proxied through curl by the test harness.",
+  "network": "testnet",
+  "ranAt": "2026-12-25",
+  "secrets": "no seed displayed, written, or logged; throwaway password in memory only; browser profile deleted after run",
+  "steps": [
+    "Create new wallet in extension popup, seed never shown",
+    "Settings -> Network -> Test Net",
+    "Demo Connect Freighter -> real extension Connection Request popup (origin 127.0.0.1, Network: Test Net) -> Connect approved",
+    "Fund with Friendbot from demo",
+    "Create circle -> real extension Confirm Transaction popup (Test Net, fee shown) -> Confirm approved",
+    "Transaction confirmed on testnet, circle id 2 created"
+  ],
+  "walletAddressTruncated": "GBX7...C7CB",
+  "hostedFollowUp": "Superseded for hosted-origin coverage by hosted-proof.json (25 Dec 2026): full 2-member circle completed on https://punkrock77-eth.github.io/orbit-arisan/ via the real extension popup. This file remains the record of the earlier localhost-origin run."
+}
