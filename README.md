@@ -67,6 +67,51 @@ create_circle ──► join (x N) ──► start_circle ──► ┌─ contr
                                                           Completed
 ```
 
+Architecture — who holds what, and what you have to trust:
+
+```mermaid
+flowchart LR
+  subgraph Browser["Member browser (phone or desktop)"]
+    UI["Static demo page<br/>GitHub Pages, no backend"]
+    W["Freighter wallet<br/>or throwaway demo keypair<br/>(local storage, testnet only)"]
+    UI --> W
+  end
+  RPC["Soroban testnet RPC<br/>soroban-testnet.stellar.org"]
+  subgraph Chain["Stellar testnet"]
+    C["OrbitArisan contract (v4)<br/>escrow, rotation, deposits,<br/>pending payouts, reputation"]
+    T["Asset SAC (native XLM<br/>or custom asset)<br/>transfer + member auth"]
+    C --> T
+  end
+  P["Proof scripts (scripts/demo-v*.mjs)<br/>throwaway keys"]
+  J["testnet-proof-v4.json<br/>recorded tx hashes"]
+  E["stellar.expert explorer<br/>independent check"]
+  UI -->|"read state (simulate, no wallet)"| RPC
+  W -->|"sign create/join/contribute/claim"| RPC
+  RPC --> C
+  P --> RPC
+  P --> J
+  J -.->|"verify hashes"| E
+  C -.-> E
+```
+
+Trust boundaries, plainly: the organizer never custodies funds — pots and
+deposits sit in the contract, and `payout_round` can be called by anyone but
+only pays the next member in rotation. The demo page is static files with no
+backend and no analytics; its only network calls are the testnet RPC,
+Horizon (balance), Friendbot (funding), and the two SDK scripts from CDN.
+The generated demo keypair lives in browser local storage, which is why it is
+testnet-only. If JavaScript or the RPC is unavailable, the page still shows a
+static snapshot of the recorded v4 proof (labelled as a snapshot, with links
+to the proof file and explorer) instead of a blank loading card.
+
+Demo page budget, measured 26 Dec 2026: HTML 9.6 KB gzip; the two CDN
+scripts (Stellar SDK + Freighter API) 185 KB gzip combined; initial transfer
+about 195 KB gzip before the first RPC read. Tap targets are at least 48 px,
+form inputs are 16 px (no browser auto-zoom), and the proof card needs zero
+taps — it is on the first screen. Load time on a real phone was not measured;
+at a throttled 1.6 Mbps profile the transfer alone is roughly one second,
+plus RPC round-trips for live state.
+
 Contract functions (`contracts/orbit-arisan/src/lib.rs`):
 
 | Function | Who | What |

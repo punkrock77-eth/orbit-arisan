@@ -31,9 +31,9 @@
   .sub { color: var(--mut); margin: 0 0 24px; line-height: 1.5; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
   .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
-  label { display:block; font-size:.82rem; color:var(--mut); margin:10px 0 4px; }
-  input, select { width:100%; padding:10px 12px; border-radius:9px; border:1px solid var(--line); background:#0d1330; color:var(--txt); font-size:.95rem; }
-  button { margin-top:14px; padding:10px 18px; border:0; border-radius:9px; background:var(--acc); color:#241500; font-weight:700; cursor:pointer; }
+  label { display:block; font-size:.875rem; color:var(--mut); margin:10px 0 4px; }
+  input, select { width:100%; min-height:48px; padding:12px; border-radius:9px; border:1px solid var(--line); background:#0d1330; color:var(--txt); font-size:1rem; }
+  button { margin:14px 8px 0 0; min-height:48px; padding:12px 18px; font-size:1rem; border:0; border-radius:9px; background:var(--acc); color:#241500; font-weight:700; cursor:pointer; }
   button.secondary { background:#26305a; color:var(--txt); }
   button:disabled { opacity:.45; cursor:not-allowed; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -50,6 +50,9 @@
   .badge.ok { background:#0d2b1a; color:var(--ok); } .badge.acc { background:#2b1d05; color:var(--acc); }
   .badge.mut { background:#1c2447; color:var(--mut); } .badge.bad { background:#2b0d0d; color:var(--bad); }
   .stats td:first-child { width:auto; color:var(--txt); }
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .tablewrap table { min-width:520px; }
+  .tablewrap.plain table { min-width:0; }
 </style>
 </head>
 <body>
@@ -66,7 +69,17 @@
     each seat escrows its own deposit, but identity is not verified.
   </p>
 
-  <div class="card"><h2 id="proof-title">Live circle state</h2><p class="mut" id="proof-sub" style="margin:0">Read live from the contract, no wallet needed to look.</p><div id="state" style="margin-top:14px">Loading…</div></div>
+  <div class="card"><h2 id="proof-title">Testnet proof — v4 default-enforcement run (25 Dec 2026)</h2><p class="mut" id="proof-sub" style="margin:0">Static snapshot from the recorded proof below. When the testnet RPC is reachable this card replaces it with live contract state; no wallet needed to look either way.</p><div id="state" style="margin-top:14px">
+    <div class="tablewrap plain"><table>
+    <tr><td>Status</td><td><span class="badge ok">Completed</span> circle 0, contract <span class="mono">CD6MKPGS…IYA6RM</span></td></tr>
+    <tr><td>Setup</td><td>3 members, 10 XLM contribution per round, 20 XLM refundable deposit each (= (3−1) × 10, full cover)</td></tr>
+    <tr><td>What happened</td><td>Member 3 never contributed (0 paid, 3 missed). Their deposit filled the first two pots to the full 30 XLM; the last pot was the 20 XLM collected.</td></tr>
+    <tr><td>Totals</td><td>80 XLM contributed (incl. deposit draws) / 80 XLM paid out, deposits held at end 0, pending payouts 0</td></tr>
+    <tr><td>Honest members</td><td>Made whole except network fees; defaulter gained nothing (deposit drawn 20 XLM, uncovered 10 XLM was their own final-round shortfall)</td></tr>
+    <tr><td>Evidence</td><td><a href="https://github.com/punkrock77-eth/orbit-arisan/blob/main/testnet-proof-v4.json" style="color:var(--acc)">testnet-proof-v4.json</a> (17 transactions) · <a href="https://stellar.expert/explorer/testnet/contract/CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM" style="color:var(--acc)">contract on explorer</a> · <a href="https://stellar.expert/explorer/testnet/tx/b2193e25525eb67f02b32d18bd1b2de08961053ec198353eee6c42c1d763244c" style="color:var(--acc)">final payout tx</a></td></tr>
+    </table></div>
+    <p class="mut" style="margin:10px 0 0;font-size:.875rem">Snapshot recorded 25 Dec 2026 from the proof file. It is evidence of that run, not live state — if the numbers above ever disagree with the explorer, the explorer wins.</p>
+  </div><noscript><p class="bad" style="margin:12px 0 0">JavaScript is off: the proof above and the links work, but creating/joining a circle needs JavaScript and the Stellar SDK.</p></noscript></div>
 
   <div class="card">
     <h2>1. Your testnet account</h2>
@@ -128,7 +141,7 @@
     local storage is not a safe place for real keys — use the Freighter option for anything beyond
     a throwaway testnet demo.</p>
   </div>
-  <p class="mut" style="margin-top:20px;font-size:.85rem">
+  <p class="mut" style="margin-top:20px;font-size:.875rem">
     Source and testnet proof:
     <a href="https://github.com/punkrock77-eth/orbit-arisan" style="color:var(--acc)">github.com/punkrock77-eth/orbit-arisan</a>
     · Default contract on explorer:
@@ -400,7 +413,7 @@ async function refreshState() {
       <td>${st.rounds_paid}</td><td>${st.rounds_late}</td><td>${st.rounds_missed}</td>
       <td>${xlm(st.total_contributed)}</td><td>${xlm(deposits[i])}</td><td>${xlm(pendings[i])}</td><td><strong>${rep}</strong></td></tr>`;
   }).join("");
-  $("state").innerHTML = `<table>
+  $("state").innerHTML = `<div class="tablewrap plain"><table>
     <tr><td>Status</td><td><span class="badge ${status === "Completed" ? "ok" : status === "Active" ? "acc" : "mut"}">${status}</span></td></tr>
     <tr><td>Organizer</td><td class="mono">${c.organizer}</td></tr>
     <tr><td>Contribution / round</td><td>${xlm(c.contribution)} (pot ${xlm(BigInt(c.contribution) * BigInt(c.members.length))})</td></tr>
@@ -420,19 +433,25 @@ async function refreshState() {
     <tr><td>Total contributed / paid out</td><td>${xlm(c.total_contributed)} / ${xlm(c.total_paid_out)}</td></tr>
     <tr><td>Deposit per member / held</td><td>${xlm(c.deposit_amount ?? 0)} / ${xlm(c.total_deposits_held ?? 0)}</td></tr>
     <tr><td>Pending payouts owed</td><td>${xlm(c.total_pending_payouts ?? 0)}</td></tr>
-  </table>
+  </table></div>
   <h3 style="margin:16px 0 6px;font-size:.95rem">Member reputation (on-chain)</h3>
-  <table class="stats">
+  <div class="tablewrap"><table class="stats">
     <tr><th>Member</th><th>Rounds paid</th><th>Late</th><th>Missed</th><th>Contributed</th><th>Deposit held</th><th>Pending payout</th><th>Paid record</th></tr>
     ${rows}
-  </table>`;
+  </table></div>`;
   return `circle ${circleId()}: ${status}, round ${roundLabel}`;
 }
 
-$("btn-state").onclick = () => guard("Refresh state", refreshState);
+$("btn-state").onclick = () => guard("Refresh state", async () => { try { return await refreshState(); } catch (e) { showStaticProof(e.message); throw e; } });
 
+const STATIC_PROOF_HTML = $("state").innerHTML;
+function showStaticProof(reason) {
+  $("proof-title").textContent = "Testnet proof — v4 run, 25 Dec 2026 (static snapshot)";
+  $("proof-sub").textContent = `Live state unavailable (${reason}). Showing the recorded proof snapshot instead — it is not live state.`;
+  $("state").innerHTML = STATIC_PROOF_HTML;
+}
 log("OrbitArisan testnet demo ready.");
-refreshState().then((m) => log(m, "ok")).catch((e) => log(`Initial state load failed: ${e.message}`, "bad"));
+refreshState().then((m) => log(m, "ok")).catch((e) => { showStaticProof(e.message); log(`Initial state load failed: ${e.message} — static proof snapshot shown`, "bad"); });
 </script>
 </body>
 </html>
