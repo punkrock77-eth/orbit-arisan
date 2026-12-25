@@ -1105,6 +1105,14 @@
                     "val": {
                       "i128": "900"
                     }
+                  },
+                  {
+                    "key": {
+                      "symbol": "total_pending_payouts"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
                   }
                 ]
               }

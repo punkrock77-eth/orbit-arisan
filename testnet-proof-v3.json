@@ -1,0 +1,105 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "contractId": "CDPCXWAZFYU25BXC247DXDVOLQ5TGKLPNUZB4ANRA2P45X7RHMMUYOTE",
+  "circleId": "0",
+  "wasmHash": "ad06e9e108e0d19d84e30b2ce491be37bda396f699b689c20c831d5359a37202",
+  "asset": {
+    "code": "ARISAN",
+    "issuer": "GD26OKNRPLZOJ3HXUQ2GM6DLMYWXB5BOVFE4UA3TU4YXQ4XN7G4N2EWK",
+    "sac": "CCR5GTSLLTSZBHD24MPFKZR6BU5WPBV7YHMYDINXLJ4R66X3XYA5WONQ"
+  },
+  "accounts": {
+    "issuer": "GD26OKNRPLZOJ3HXUQ2GM6DLMYWXB5BOVFE4UA3TU4YXQ4XN7G4N2EWK",
+    "organizer": "GAPQ7WJIINNOALKINII3C3TKKZJRT6FQRNP2F6VHIIKP2E2MNQBSP2YO",
+    "member2": "GC3HEJQ6IKKO2KH2VXUWUVY2LHPAJJDSF4QNUP4Y7WRW7WUEYTN6RCIE",
+    "member3": "GBPDDQUNVHKOFW35NFMMR35J44DTU4UZVLQ72MAHN5FKB7DKFHNOJX5C"
+  },
+  "contributionSmallestUnits": "100000000",
+  "scenario": "Round-0 recipient removed their ARISAN trustline before payout; payout_round succeeded with the pot recorded as a pending payout, claim_payout failed in simulation while the trustline was missing, then paid exactly the pot after the trustline was restored. Rounds 1-2 completed normally.",
+  "stateAfterDeferredPayout": {
+    "contribution": "100000000",
+    "current_round": 1,
+    "id": "0",
+    "max_members": 3,
+    "members": [
+      "GAPQ7WJIINNOALKINII3C3TKKZJRT6FQRNP2F6VHIIKP2E2MNQBSP2YO",
+      "GC3HEJQ6IKKO2KH2VXUWUVY2LHPAJJDSF4QNUP4Y7WRW7WUEYTN6RCIE",
+      "GBPDDQUNVHKOFW35NFMMR35J44DTU4UZVLQ72MAHN5FKB7DKFHNOJX5C"
+    ],
+    "organizer": "GAPQ7WJIINNOALKINII3C3TKKZJRT6FQRNP2F6VHIIKP2E2MNQBSP2YO",
+    "round_collected": "0",
+    "round_interval_secs": "604800",
+    "round_paid_count": 0,
+    "round_started_at": "1798179284",
+    "status": "Active",
+    "token": "CCR5GTSLLTSZBHD24MPFKZR6BU5WPBV7YHMYDINXLJ4R66X3XYA5WONQ",
+    "total_contributed": "300000000",
+    "total_paid_out": "0",
+    "total_pending_payouts": "300000000",
+    "pendingForOrganizer": "300000000"
+  },
+  "claimWhileBlockedSimulationError": "HostError: Error(Contract, #15)",
+  "claimedAmount": "300000000",
+  "txs": {
+    "trustline_organizer": "20125af76ecca0e02ae88877f2be2f9044efb6d0ad096541e64d528b78f0fdf0",
+    "fund_organizer": "2228cc703852a360eddf20b09a4846830d19383e9ddf37d2a81debc0ab87f566",
+    "trustline_member2": "915f0d4c54d6d421340f9edbde7e52a05e3f2b43085c6f1e960ae21e57218de7",
+    "fund_member2": "3a1be4b62dbd090c7806a0df8315217d51c601002afd04b4ba42ccbc58194658",
+    "trustline_member3": "66692debb981da196e2e29270b88896189d64cd5118957f3e4b9da7edab6abca",
+    "fund_member3": "47d4c8bb1275d8163416dd96975d5a2c42eb3717e4794d232c360579fe08a1e2",
+    "deploySac": "9ce8601b0b5d75e6efcc33793561358834fb2b3e7cb48745e5ebfe0f11b3ea79",
+    "uploadWasm": "4d7c4618cb5dcb6191a460d2cf51d596b41c553a0a037ea5ed1329c651e030fd",
+    "createContract": "058dbf15ead44b40295bad83d4319fef3be9c868215ebbe8c256e9a7391094be",
+    "createCircle": "c90ad03a0b9d67944366bcc65fa08d4c6a08888d81968d64a15977ea1fbcc7c9",
+    "joinMember2": "91e624e00d5a5d414d918d3cbbc74b79ce58718b4b08ea02cd6be7f058f145f2",
+    "joinMember3": "66e2daa1b4329f788db0ac3d235caa1195ca0095f635aae13c3587d4ff93fd6e",
+    "start": "f06771d57f25c22594e5fcaa9f2f6cd079b6a7f88f84116c06d20fa3d80cc382",
+    "contributeRound0": [
+      "e0d318f326276cdb49331e90b04aaa8d1ba525c079d49f3278adefe22e5d1a5a",
+      "71cfd376ab72f5b1b6e6f83254b89c61ded99b57ab72fc8300e19046ac56a24e",
+      "c87975e58eabe5aed8ac28ed424d1984f9a793f900a6505ff7e27a8b0a18f1a6"
+    ],
+    "organizerReturnsBalance": "17ac751dbfe16ddc1221b4b41563e37165d752c7a7d257432b6fc7b17eeefb42",
+    "organizerRemovesTrustline": "847bcc74147e08fb1d44a040b09ba133ca44a1f219af184bde7b2e2de1b0cd68",
+    "payoutRound0Deferred": "ad0f93e36edf1cde7ed98b9c8e857cbe6ce555f1d51bf82af140b20053f8d83a",
+    "organizerRestoresTrustline": "8c9392b6dddb409d7e6b33bac7e3f227f3577a28ea598402f97bce5d215e8a39",
+    "claimPayout": "c50c2ffc3a04b9f22123397455b31c33eed873926cac38230a02414bb183c52f",
+    "issuerRefundsOrganizer": "9fb13a9e186c568bcac72def44899f2a38c2c9869d75ee2bb7b8a36f4f1a36cb",
+    "contributeRound1": [
+      "ca604b9822a250ba65646fe5458223d405e2d3418782f6b26dea8bf01907ecb5",
+      "6a8981df8b83736b3a40053af29c3b2dc21f7cda171b82f53572a880734e2c20",
+      "36a7a413bcb179ce30006f8c56a8d68231a063aaaa9700ac34306f452e0081c3"
+    ],
+    "payoutRound1": "e1b6a53f5fb299e898d961faabeccec81f2d66d73c8df6a65b07aa51c637da87",
+    "contributeRound2": [
+      "dd0ff38336d1fd6e84873b06d8c2d3b5c87e9c859084efba504acb88ebae9345",
+      "41c22b46afe7f788174b4b6ec784be0e2ee2342e7cccae1a3cec34fe67c14fc9",
+      "366c1810ae52f90a767263e830d2701d4b10b89d16150d4984f92dde9eb1203b"
+    ],
+    "payoutRound2": "029692e6b49658e572bbdb5dc90f541b080b5a2d8afc5c839a893d983c38f478"
+  },
+  "finalState": {
+    "contribution": "100000000",
+    "current_round": 3,
+    "id": "0",
+    "max_members": 3,
+    "members": [
+      "GAPQ7WJIINNOALKINII3C3TKKZJRT6FQRNP2F6VHIIKP2E2MNQBSP2YO",
+      "GC3HEJQ6IKKO2KH2VXUWUVY2LHPAJJDSF4QNUP4Y7WRW7WUEYTN6RCIE",
+      "GBPDDQUNVHKOFW35NFMMR35J44DTU4UZVLQ72MAHN5FKB7DKFHNOJX5C"
+    ],
+    "organizer": "GAPQ7WJIINNOALKINII3C3TKKZJRT6FQRNP2F6VHIIKP2E2MNQBSP2YO",
+    "round_collected": "0",
+    "round_interval_secs": "604800",
+    "round_paid_count": 0,
+    "round_started_at": "1798179339",
+    "status": "Completed",
+    "token": "CCR5GTSLLTSZBHD24MPFKZR6BU5WPBV7YHMYDINXLJ4R66X3XYA5WONQ",
+    "total_contributed": "900000000",
+    "total_paid_out": "900000000",
+    "total_pending_payouts": "0"
+  },
+  "explorer": "https://stellar.expert/explorer/testnet/contract/CDPCXWAZFYU25BXC247DXDVOLQ5TGKLPNUZB4ANRA2P45X7RHMMUYOTE",
+  "ranAt": "2026-12-25T06:15:40.539Z"
+}
