@@ -178,7 +178,7 @@ redeployed. The v1 contract and its 18-transaction proof above are kept
 unchanged; v2 is a separate deployment so both can be verified honestly.
 
 - **Storage TTL extension on persistent writes (see Known limits)** (`save_circle`, `save_stats`,
-  contribution records, instance). Arisan circles run for months; without
+  contribution records; instance TTL is extended in `create_circle` only). Arisan circles run for months; without
   `extend_ttl`, persistent entries can be archived mid-circle and escrow
   state becomes unreachable until restored. Each write now extends entry
   lifetime to ~90 days.
