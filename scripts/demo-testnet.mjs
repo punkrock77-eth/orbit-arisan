@@ -1,9 +1,11 @@
 // OrbitArisan end-to-end testnet demo via the Stellar JS SDK.
-// Deploys the contract, runs one full 3-member round, and writes public
-// on-chain proof (contract ID + tx hashes) to ../testnet-proof.json.
+// Deploys the contract, runs round 0 of a 3-member circle (the circle stays
+// Active; run complete-circle.mjs to finish it), and writes public on-chain
+// proof (contract ID + tx hashes) to ../testnet-proof.json. Refuses to
+// overwrite an existing completed proof unless ORBIT_FORCE_PROOF_OVERWRITE=1.
 // Secrets are read from ~/.stellar-orbit/*.secret and never printed.
 // Testnet only.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,6 +102,21 @@ async function view(kp, contractId, fn, args) {
   return scValToNative(sim.result.retval);
 }
 
+const proofPath = join(here, "..", "testnet-proof.json");
+if (existsSync(proofPath) && process.env.ORBIT_FORCE_PROOF_OVERWRITE !== "1") {
+  try {
+    const existing = JSON.parse(readFileSync(proofPath, "utf8"));
+    if (existing.finalState && existing.finalState.status === "Completed") {
+      console.error(
+        "testnet-proof.json already holds a completed proof " +
+        `(contract ${existing.contractId}). Refusing to overwrite it; ` +
+        "set ORBIT_FORCE_PROOF_OVERWRITE=1 if you really mean to replace it."
+      );
+      process.exit(1);
+    }
+  } catch { /* unreadable proof file: proceed and replace it */ }
+}
+
 const organizer = loadKeypair("orbit-organizer");
 const member2 = loadKeypair("orbit-member2");
 const member3 = loadKeypair("orbit-member3");
@@ -172,6 +189,6 @@ const proof = {
   explorer: `https://stellar.expert/explorer/testnet/contract/${contractId}`,
   ranAt: new Date().toISOString(),
 };
-writeFileSync(join(here, "..", "testnet-proof.json"), JSON.stringify(proof, null, 2) + "\n");
+writeFileSync(proofPath, JSON.stringify(proof, null, 2) + "\n");
 console.log("proof written to testnet-proof.json");
 console.log(JSON.stringify(proof, null, 2));

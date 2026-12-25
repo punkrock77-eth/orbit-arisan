@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>OrbitArisan — rotating savings circles on Stellar</title>
+<meta name="description" content="Rotating savings circles (arisan) escrowed by a Soroban smart contract on Stellar testnet. The organizer never holds the money." />
 <style>
   :root { color-scheme: dark; --bg:#0b1020; --card:#141b33; --line:#26305a; --txt:#e8ecff; --mut:#9aa6d8; --acc:#ffb347; --ok:#5eeaa0; --bad:#ff7a7a; }
   * { box-sizing: border-box; }
@@ -60,17 +61,17 @@
   <div class="card">
     <h2>2. Create a circle</h2>
     <div class="row">
-      <div><label>Contribution per round (XLM)</label><input id="in-contribution" type="number" value="10" min="0.0000001" step="any"></div>
-      <div><label>Max members</label><input id="in-members" type="number" value="3" min="2" max="50"></div>
-      <div><label>Round interval (days)</label><input id="in-days" type="number" value="7" min="0.0001" step="any"></div>
-      <div><label>Contract ID</label><input id="in-contract" class="mono" value="CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO"></div>
+      <div><label for="in-contribution">Contribution per round (XLM)</label><input id="in-contribution" type="number" value="10" min="0.0000001" step="any"></div>
+      <div><label for="in-members">Max members</label><input id="in-members" type="number" value="3" min="2" max="50"></div>
+      <div><label for="in-days">Round interval (days)</label><input id="in-days" type="number" value="7" min="0.0001" max="366" step="any"></div>
+      <div><label for="in-contract">Contract ID</label><input id="in-contract" class="mono" value="CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO"></div>
     </div>
     <button id="btn-create" disabled>Create circle</button>
   </div>
 
   <div class="card">
     <h2>3. Join / play a circle</h2>
-    <label>Circle ID</label>
+    <label for="in-circle">Circle ID</label>
     <input id="in-circle" type="number" value="0" min="0">
     <div>
       <button id="btn-join" disabled>Join</button>
@@ -93,6 +94,12 @@
     local storage is not a safe place for real keys — use the Freighter option for anything beyond
     a throwaway testnet demo.</p>
   </div>
+  <p class="mut" style="margin-top:20px;font-size:.85rem">
+    Source and testnet proof:
+    <a href="https://github.com/punkrock77-eth/orbit-arisan" style="color:var(--acc)">github.com/punkrock77-eth/orbit-arisan</a>
+    · Default contract on explorer:
+    <a href="https://stellar.expert/explorer/testnet/contract/CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO" style="color:var(--acc)">CDBAFI6D…RBKTO</a>
+  </p>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.5.0/dist/stellar-sdk.min.js"></script>
@@ -163,8 +170,11 @@ $("btn-fund").onclick = async () => {
 
 $("btn-balance").onclick = async () => {
   try {
-    const acct = await server.getAccount(myAddress());
-    log(`Account sequence ${acct.sequenceNumber()} — use stellar.expert/explorer/testnet for balances.`);
+    const res = await fetch(`https://horizon-testnet.stellar.org/accounts/${myAddress()}`);
+    if (!res.ok) throw new Error(`Horizon ${res.status}`);
+    const acct = await res.json();
+    const native = (acct.balances || []).find(b => b.asset_type === "native");
+    log(`Balance: ${native ? native.balance : "?"} XLM (testnet)`);
   } catch (e) { log(`Balance check failed: ${e.message} (fund the account first)`, "bad"); }
 };
 
@@ -225,6 +235,7 @@ async function guard(label, fn) {
 
 $("btn-create").onclick = () => guard("Create circle", async () => {
   const stroops = BigInt(Math.round(parseFloat($("in-contribution").value) * 1e7));
+  if (stroops <= 0n) throw new Error("Contribution must be at least 0.0000001 XLM (1 stroop).");
   const secs = BigInt(Math.max(1, Math.round(parseFloat($("in-days").value) * 86400)));
   const id = await invoke("create_circle", [
     addr(myAddress()), addr(await nativeTokenId()), i128(stroops),
@@ -284,7 +295,7 @@ async function refreshState() {
   </table>
   <h3 style="margin:16px 0 6px;font-size:.95rem">Member reputation (on-chain)</h3>
   <table class="stats">
-    <tr><th>Member</th><th>Rounds paid</th><th>Late</th><th>Missed</th><th>Contributed</th><th>On-time record</th></tr>
+    <tr><th>Member</th><th>Rounds paid</th><th>Late</th><th>Missed</th><th>Contributed</th><th>Paid record</th></tr>
     ${rows}
   </table>`;
   return `circle ${circleId()}: ${status}, round ${roundLabel}`;

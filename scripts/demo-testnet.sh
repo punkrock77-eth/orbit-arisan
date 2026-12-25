@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # OrbitArisan end-to-end testnet demo.
-# Creates three funded testnet identities, deploys the contract, runs one full
-# 3-member circle (create -> join x2 -> start -> contribute x3 -> payout) and
-# prints the contract ID and transaction hashes as on-chain proof.
+# Creates three funded testnet identities, deploys the contract, and runs
+# round 0 of a 3-member circle (create -> join x2 -> start -> contribute x3
+# -> payout). The circle stays Active afterwards; scripts/complete-circle.mjs
+# finishes the remaining rounds. Prints the contract ID as on-chain proof.
 # Testnet only. Secrets stay in the local Stellar CLI config / ~/.stellar-orbit.
 set -euo pipefail
 

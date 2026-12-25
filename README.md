@@ -83,10 +83,16 @@ Safety properties:
 ```
 contracts/orbit-arisan/   Soroban contract (Rust, soroban-sdk 30) + unit tests
 frontend/index.html       Static testnet demo UI (Freighter or demo keypair)
-docs/screenshot.png       Demo UI showing the completed testnet circle
-scripts/demo-testnet.sh   End-to-end testnet demo via Stellar CLI
-scripts/demo-testnet.mjs  Same demo via the JS SDK (writes testnet-proof.json)
-scripts/complete-circle.mjs  Finishes remaining rounds of the demo circle
+docs/index.html           Identical copy of frontend/index.html, served by
+                          GitHub Pages as the live demo (keep both in sync)
+docs/demo.mp4             84-second demo video of the v2 testnet run
+docs/screenshot.png       Demo UI showing the completed v1 testnet circle
+scripts/demo-testnet.sh   Testnet demo via Stellar CLI (deploy + round 0)
+scripts/demo-testnet.mjs  Same via the JS SDK (writes testnet-proof.json)
+scripts/complete-circle.mjs  Finishes the remaining rounds of a demo circle
+testnet-proof.json        Machine-readable proof of the v2 run (completed)
+testnet-proof-v1.json     Machine-readable proof of the v1 run (completed)
+LICENSE                   MIT
 ```
 
 ## Run it
@@ -104,12 +110,21 @@ cargo test
 # Build the contract Wasm
 stellar contract build
 
-# Full testnet demo: creates + funds three testnet identities with Friendbot,
-# deploys, runs create/join/start/contribute/payout, prints contract ID
+# Testnet demo: creates + funds three testnet identities with Friendbot,
+# deploys a fresh contract, and runs create/join/start/contribute/payout
+# for round 0 only (the circle stays Active afterwards)
 ./scripts/demo-testnet.sh   # Stellar CLI path
 # or, if the CLI cannot reach the RPC from your network:
 cd scripts && npm install && node demo-testnet.mjs   # JS SDK path, same flow
+# To finish the remaining rounds until the circle is Completed, run
+# (JS SDK path; needs the same ~/.stellar-orbit/*.secret files):
+node complete-circle.mjs
 ```
+
+Note: `demo-testnet.mjs` writes its result to `testnet-proof.json`, which
+currently holds the completed v2 proof. The script refuses to overwrite a
+completed proof unless `ORBIT_FORCE_PROOF_OVERWRITE=1` is set, so re-running
+the demo cannot silently destroy the v2 evidence.
 
 Frontend: serve the folder statically and open it in a browser, e.g.
 `python3 -m http.server -d frontend 8000`. The UI defaults to the deployed
@@ -118,7 +133,11 @@ member reputation table — no account needed to look. To play, either connect
 Freighter (set to Testnet) or generate a throwaway demo keypair in the browser
 and fund it with Friendbot. **Testnet only.**
 
-![OrbitArisan demo UI showing the completed testnet circle and member reputation table](docs/screenshot.png)
+![OrbitArisan demo UI showing the completed v1 testnet circle and member reputation table](docs/screenshot.png)
+
+*Screenshot: the completed v1 circle (19 Dec 2026, contract `CCYKS7P5…ERCXG6`
+visible in the Contract ID field). The live demo now defaults to the v2
+contract below; the UI and final state are the same.*
 
 ## Testnet proof (v1, 19 Dec 2026)
 
@@ -200,15 +219,19 @@ Unit tests grew from 6 to 8 (new regression tests:
 | Create circle | `f1ad8833a101b655aa129d1bb358a7ab14763f4a0d54a90f8209d62e05954b9c` |
 | Join (member 2 / member 3) | `853179c87753254f7e381b050f89888cb77b1ed6461d9e7a66f4f543035ac82b` / `6f893d1aa3834bd021052b6f265e95875f0479556d82c5814a61ded6fedefd25` |
 | Start circle | `ce48d49f6b614437e8af1f7d61f2c638235b1fe0c9fd4908f41c38639293152f` |
+| Contribute round 0 (organizer / member 2 / member 3) | `8a2be297f9e0d4dabb973d667030ac8d806b843859c365f18f71ca8b411b125a` / `f579fd21d21316246ad8d426aed94ec9d552dae2945a8f19552ec7dce6a137f2` / `4fe88ec0619caafab7865372ef6c2a54964a8c50a1f535d393e5ad357feaaf73` |
 | Payout round 0 | `868ce856f800110428c144d0a07690ab91ec45aaf7c4e88a628f91664ad09835` |
+| Contribute round 1 (organizer / member 2 / member 3) | `758328dda37e5198f8453eb69c0290bf487cc44529493400675e30491802f47b` / `7040a49322782559e0c16c9f7a68bb2d6979455d2e9646b27a68bb46e9f1ecf1` / `36afbf9951ce7878dca7f0e8704a512c715f35d4e52910988ecbe7ad00e95898` |
 | Payout round 1 | `cdb946c5b7dd43a7d3cd3aef34f230b52d9742ed0bf37de6e526518d4bf7dfdc` |
+| Contribute round 2 (organizer / member 2 / member 3) | `e591b605d960b8f1183186abc5a8ac3d64d9b5b534595503d4d961cde81db817` / `06fd443f04af1dd31786af33341775d26615f50fec5291584e83024264d5525c` / `be872a923ecc9fd48c96fdf323ae79588f8eece2de93b3665330c532723347c1` |
 | Payout round 2 | `61ffc5ff08bc68dfd9556ce190f2ca0ec599105601ba5591fab345c584826d3a` |
 
 
 ## Roadmap
 
-- Hosted demo for real community pilots (Freighter connection is in the UI;
-  it still needs testing against a real Freighter install).
+- Real community pilot on top of the hosted testnet demo (Freighter
+  connection is in the UI; it still needs testing against a real Freighter
+  install).
 - Circles denominated in an IDR stablecoin so contributions match how arisan
   groups already think about money.
 - Randomized or auction-based payout order (some arisan groups bid for early

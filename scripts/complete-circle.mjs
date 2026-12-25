@@ -110,6 +110,10 @@ const plain = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigin
 
 let circle = await view("get_circle", [u64(CIRCLE_ID)]);
 console.log(`circle ${CIRCLE_ID}: status=${STATUS[Number(circle.status)]} round=${circle.current_round} members=${circle.members.length}`);
+if (STATUS[Number(circle.status)] === "Completed") {
+  console.log("circle already Completed; leaving testnet-proof.json unchanged.");
+  process.exit(0);
+}
 
 while (STATUS[Number(circle.status)] === "Active") {
   const round = Number(circle.current_round);
