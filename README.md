@@ -247,3 +247,15 @@ Unit tests grew from 6 to 8 (new regression tests:
 - **A failing payout transfer locks the round.** `payout_round` has no skip/refund path: if the token transfer to the recipient fails (e.g. a future stablecoin recipient without a trustline, or a frozen account), the invocation reverts and the pot stays escrowed until the recipient can receive. Native XLM circles are not affected in practice; stablecoin circles inherit this risk.
 - **No collateral against member default.** The contract records misses and pays out what was collected, but it cannot force future contributions. Quantified worst case in the demo shape (3 members, 10 XLM): the organizer receives the 30 XLM round-0 pot after contributing 10, then defaults; net +20 XLM, the other two members are each −10 XLM with only the on-chain reputation record as recourse. Arisan trust is reduced and recorded, not eliminated.
 - Testnet demo, unaudited, no real funds.
+- **Wallet flow tested at the API-interface level, not in the real extension.**
+  On 25 Dec 2026 the frontend's Freighter code path (`isConnected` →
+  `requestAccess` → `signTransaction` with the testnet passphrase) was driven
+  end-to-end against the live v2 contract by an in-memory throwaway-keypair
+  signer implementing that exact interface: a fresh 2-member circle (id 1,
+  1 XLM/round) ran create → join → start → contribute ×2 → payout ×2 to
+  `Completed`, 4 XLM in / 4 XLM out, 9 successful transactions, wrong-network
+  signing rejected (proof: `wallet-e2e-proof.json`, rerun:
+  `scripts/wallet-e2e.mjs`). What this does **not** prove: the real Freighter
+  browser-extension popup (connect approval, signing prompt, network switch)
+  — no extension exists in our test environment, so that last hop is still
+  untested and we do not claim otherwise.

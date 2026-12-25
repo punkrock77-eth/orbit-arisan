@@ -1,0 +1,23 @@
+{
+  "network": "testnet",
+  "ranAt": "2026-12-25",
+  "method": "Freighter API interface (isConnected/requestAccess/signTransaction) implemented by an in-memory throwaway-keypair signer, driving the exact XDR flow frontend/index.html uses, against the live v2 contract. The real Freighter browser-extension popup was NOT exercised: no extension exists in the test environment.",
+  "contractId": "CDBAFI6DDAFRDW4AFARDCUAG3K4WSJVS7ODP45CFBKLL4AIOHQYRBKTO",
+  "circleId": "1",
+  "members": ["GBI4WYEDRAZSIQDAUNPYHY4C6S4Z3HRS6AN4NJZORKYL4RJ2CDBQZDVF", "GCDRCT3SNFVBAK4O7FEAGQKCZYFGZB4FQS7S4EM3ECLH75HKEANZX37J"],
+  "contributionStroops": "10000000",
+  "txs": {
+    "create_circle": "59c305516a3086491d853054496269d2bf8667cf634cff8b21a2c6d0448f27b6",
+    "join": "aceeadcd1be901ef7fe42ce634cbeafaf758baf5ee1a09dc915424de203f9ee2",
+    "start": "333cbc297ceaa2326ed96b90865ee56d479a985cf99571d30cafd366e758629c",
+    "contribute_r0_org": "1dc239aa66a73a7d9e65507523635a52934b40a91944a5120035f76d119c5511",
+    "contribute_r0_mem": "956026a09fa51001e0ade1eaa6ea244883e8ca9803f196a5a7b6d318cf05a9d3",
+    "payout_r0": "1e882909e21cfd640cc5603f5e8f0c3ca902105974b1be38373a5b24cb334d6c",
+    "contribute_r1_org": "e3d246ff27bbc7d9555dca11c280004bd0ce649bba0e7effd2eb67f6d9de42ef",
+    "contribute_r1_mem": "c0d183b342a4ead74261e80e75d85f1812978feac2040d62f76bb9ffb04bf32e",
+    "payout_r1": "9afeebf94db84c83f34e7b20fd0ea2fdb13204716065f9d6d6041984250dbc37"
+  },
+  "finalState": {"status": "Completed", "current_round": 2, "total_contributed": "40000000", "total_paid_out": "40000000"},
+  "negativeChecks": ["wrong-network sign request rejected"],
+  "secrets": "throwaway testnet keypairs generated in memory, never written to disk or chat"
+}
