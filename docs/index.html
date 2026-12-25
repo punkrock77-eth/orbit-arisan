@@ -32,7 +32,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
   .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
   label { display:block; font-size:.82rem; color:var(--mut); margin:10px 0 4px; }
-  input { width:100%; padding:10px 12px; border-radius:9px; border:1px solid var(--line); background:#0d1330; color:var(--txt); font-size:.95rem; }
+  input, select { width:100%; padding:10px 12px; border-radius:9px; border:1px solid var(--line); background:#0d1330; color:var(--txt); font-size:.95rem; }
   button { margin-top:14px; padding:10px 18px; border:0; border-radius:9px; background:var(--acc); color:#241500; font-weight:700; cursor:pointer; }
   button.secondary { background:#26305a; color:var(--txt); }
   button:disabled { opacity:.45; cursor:not-allowed; }
@@ -79,9 +79,11 @@
   <div class="card">
     <h2>2. Create a circle</h2>
     <div class="row">
-      <div><label for="in-contribution">Contribution per round (XLM)</label><input id="in-contribution" type="number" value="10" min="0.0000001" step="any"></div>
+      <div><label for="in-asset">Asset</label><select id="in-asset"><option value="native">Native XLM (testnet)</option><option value="custom">Custom asset (SAC contract ID)</option></select></div>
+      <div id="wrap-token" style="display:none"><label for="in-token">Asset SAC contract ID (members need a trustline + balance)</label><input id="in-token" class="mono" placeholder="C…"></div>
+      <div><label for="in-contribution" id="lbl-contribution">Contribution per round (XLM)</label><input id="in-contribution" type="number" value="10" min="0.0000001" step="any"></div>
       <div><label for="in-members">Max members</label><input id="in-members" type="number" value="3" min="2" max="50"></div>
-      <div><label for="in-deposit">Deposit per member (XLM) — covers missed rounds; (members−1)×contribution fully covers a first-recipient default</label><input id="in-deposit" type="number" value="20" min="0" step="any"></div>
+      <div><label for="in-deposit" id="lbl-deposit">Deposit per member (XLM) — covers missed rounds; (members−1)×contribution fully covers a first-recipient default</label><input id="in-deposit" type="number" value="20" min="0" step="any"></div>
       <div><label for="in-days">Round interval (days)</label><input id="in-days" type="number" value="7" min="0.0001" max="366" step="any"></div>
       <div><label for="in-contract">Contract ID</label><input id="in-contract" class="mono" value="CD6MKPGSATGTMUJP5C3URKON6NZLO4FBILXXCNTTXLYSINGMXRIYA6RM"></div>
     </div>
@@ -92,6 +94,12 @@
     <h2>3. Join / play a circle</h2>
     <label for="in-circle">Circle ID</label>
     <input id="in-circle" type="number" value="0" min="0">
+    <p class="mut" style="margin:10px 0 0">Invite members with the link below — it carries the contract and circle ID.
+    Membership is open on-chain: anyone who knows the circle ID can join while it is open, so the organizer
+    must check the member list above before pressing Start. If a stranger takes a slot, cancel before starting
+    (deposits are refundable after cancellation) and create a fresh circle. Organizer approval / invite-only
+    join is not in the v4 contract yet — see Known limits in the README.</p>
+    <button id="btn-invite" class="secondary">Copy invite link</button>
     <div>
       <button id="btn-join" disabled>Join</button>
       <button id="btn-start" disabled>Start (organizer)</button>
@@ -258,6 +266,25 @@ const u32 = (n) => nativeToScVal(Number(n), { type: "u32" });
 const i128 = (n) => nativeToScVal(BigInt(n), { type: "i128" });
 const circleId = () => $("in-circle").value;
 
+// Invite links: ?contract=C…&circle=N prefill the join card.
+const params = new URLSearchParams(location.search);
+if (params.get("contract")) $("in-contract").value = params.get("contract");
+if (params.get("circle") !== null && params.get("circle") !== "") $("in-circle").value = params.get("circle");
+
+$("in-asset").onchange = () => {
+  const custom = $("in-asset").value === "custom";
+  $("wrap-token").style.display = custom ? "" : "none";
+  const unit = custom ? "asset units" : "XLM";
+  $("lbl-contribution").textContent = `Contribution per round (${unit})`;
+  $("lbl-deposit").textContent = `Deposit per member (${unit}) — covers missed rounds; (members−1)×contribution fully covers a first-recipient default`;
+};
+
+$("btn-invite").onclick = async () => {
+  const url = `${location.origin}${location.pathname}?contract=${encodeURIComponent($("in-contract").value.trim())}&circle=${encodeURIComponent(circleId())}`;
+  try { await navigator.clipboard.writeText(url); log(`Invite link copied: ${url}`, "ok"); }
+  catch (_) { log(`Invite link (copy manually): ${url}`); }
+};
+
 async function guard(label, fn) {
   try { log(`${label}…`); const out = await fn(); log(`${label} done${out !== null && out !== undefined ? `: ${JSON.stringify(out, (_, v) => typeof v === "bigint" ? v.toString() : v)}` : ""}`, "ok"); return out; }
   catch (e) { log(`${label} failed: ${e.message}`, "bad"); }
@@ -269,8 +296,13 @@ $("btn-create").onclick = () => guard("Create circle", async () => {
   const secs = BigInt(Math.max(1, Math.round(parseFloat($("in-days").value) * 86400)));
   const deposit = BigInt(Math.round(parseFloat($("in-deposit").value || "0") * 1e7));
   if (deposit < 0n) throw new Error("Deposit cannot be negative.");
+  let tokenId = await nativeTokenId();
+  if ($("in-asset").value === "custom") {
+    tokenId = $("in-token").value.trim();
+    try { Address.fromString(tokenId); } catch (_) { throw new Error("Custom asset must be a valid SAC contract ID (C…)."); }
+  }
   const id = await invoke("create_circle", [
-    addr(myAddress()), addr(await nativeTokenId()), i128(stroops), i128(deposit),
+    addr(myAddress()), addr(tokenId), i128(stroops), i128(deposit),
     u32($("in-members").value), u64(secs),
   ]);
   $("in-circle").value = id;
@@ -336,6 +368,16 @@ async function refreshState() {
     <tr><td>Members</td><td>${c.members.length} / ${c.max_members} — join order is payout order</td></tr>
     <tr><td>Current round</td><td>${roundLabel}</td></tr>
     <tr><td>Collected this round</td><td>${xlm(c.round_collected)} (${c.round_paid_count} paid)</td></tr>
+    ${status === "Active" ? (() => {
+      const deadline = Number(BigInt(c.round_started_at) + BigInt(c.round_interval_secs));
+      const now = Math.floor(Date.now() / 1000);
+      const everyonePaid = Number(c.round_paid_count) >= c.members.length;
+      const readiness = everyonePaid ? "everyone paid — payout can run now"
+        : now >= deadline ? "deadline passed — payout can run now; non-payers' deposits are drawn"
+        : `waiting — payout unlocks when everyone pays or at the deadline`;
+      return `<tr><td>Round deadline</td><td>${new Date(deadline * 1000).toLocaleString()} (${deadline - now > 0 ? Math.ceil((deadline - now) / 60) + " min left" : "passed"})</td></tr>
+      <tr><td>Payout readiness</td><td>${readiness}</td></tr>`;
+    })() : ""}
     <tr><td>Total contributed / paid out</td><td>${xlm(c.total_contributed)} / ${xlm(c.total_paid_out)}</td></tr>
     <tr><td>Deposit per member / held</td><td>${xlm(c.deposit_amount ?? 0)} / ${xlm(c.total_deposits_held ?? 0)}</td></tr>
     <tr><td>Pending payouts owed</td><td>${xlm(c.total_pending_payouts ?? 0)}</td></tr>

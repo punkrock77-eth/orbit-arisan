@@ -8,7 +8,7 @@ Built for Stellar Hacks: Full Orbit (DoraHacks), December 2026. Testnet demo —
 **Demo video (84s):** [docs/demo.mp4](docs/demo.mp4)
 **License:** MIT (see [LICENSE](LICENSE))
 
-Note on the name: another testnet project also calls itself OrbitArisan (claimable balances + keeper agent). This submission is independent and different in mechanism: funds are escrowed by a Soroban contract (`CDBAFI6D…KTO`), payout is permissionless (`payout_round` by anyone, pot only to the next member in rotation), and there is no keeper holding or releasing funds. Same arisan idea, different trust model.
+Note on the name: another testnet project also calls itself OrbitArisan (claimable balances + keeper agent). This submission is independent and different in mechanism: funds are escrowed by a Soroban contract (current v4 deployment `CD6MKPGS…IYA6RM`; v1–v3 deployments and proofs are kept below as history), payout is permissionless (`payout_round` by anyone, pot only to the next member in rotation), and there is no keeper holding or releasing funds. Same arisan idea, different trust model.
 
 ## The problem
 
@@ -110,6 +110,10 @@ scripts/demo-v3-testnet.mjs  v3 payout-failure proof: custom-asset SAC,
                           in-memory keys, writes testnet-proof-v3.json)
 scripts/wallet-e2e.mjs    Wallet-interface e2e run against the live v2
                           contract (throwaway in-memory signer, see below)
+scripts/demo-v4-testnet.mjs  v4 default-enforcement proof: member 3 never
+                          pays, deposit draws keep honest members whole
+                          (throwaway keys, writes testnet-proof-v4.json)
+testnet-proof-v4.json     Machine-readable proof of the v4 run (completed)
 testnet-proof.json        Machine-readable proof of the v2 run (completed)
 testnet-proof-v1.json     Machine-readable proof of the v1 run (completed)
 wallet-e2e-proof.json     Machine-readable proof of the 25 Dec wallet run
@@ -303,10 +307,11 @@ exactly `300000000`. Rounds 1–2 then completed normally: final state
 `Completed`, 90 ARISAN contributed / 90 paid out / 0 pending. All 30
 transactions below were verified successful on Horizon testnet
 (machine-readable proof in [`testnet-proof-v3.json`](testnet-proof-v3.json),
-rerun: `scripts/demo-v3-testnet.mjs`, throwaway in-memory keys). The live
-demo frontend still defaults to the v2 contract and does not surface
-pending payouts or a claim button yet; v3 is a separate deployment, and
-the v1/v2 contracts and proofs above are unchanged.
+rerun: `scripts/demo-v3-testnet.mjs`, throwaway in-memory keys). At the time of the v3 run the live
+demo frontend still defaulted to the v2 contract without a claim button;
+that was superseded by v4 (below), which defaults to the v4 contract and
+surfaces pending payouts, claim and deposit-refund buttons. The v1/v2
+contracts and proofs above are unchanged.
 
 - Contract ID: `CDPCXWAZFYU25BXC247DXDVOLQ5TGKLPNUZB4ANRA2P45X7RHMMUYOTE`
 - Explorer: https://stellar.expert/explorer/testnet/contract/CDPCXWAZFYU25BXC247DXDVOLQ5TGKLPNUZB4ANRA2P45X7RHMMUYOTE
@@ -365,6 +370,14 @@ that in the contract, not in prose:
   and claim-deposit buttons, deposit/pending columns, a dynamic proof
   card (no stale circle-0/90-XLM text when loading another circle),
   asset-aware amount labels, and padded transaction resources.
+- Frontend follow-up (25 Dec 2026, no contract change): an asset selector
+  at circle creation (native XLM or a custom SAC contract ID — the
+  contract already took the token as a parameter), a round-deadline and
+  payout-readiness display in the live state card, and invite links
+  (`?contract=…&circle=…`) with an explicit open-membership warning:
+  anyone who knows the circle ID can join while a circle is open, so the
+  organizer checks the member list before starting and cancels (deposits
+  refundable) if a stranger takes a slot.
 
 Unit tests: 17/17, including the review's exact scenarios — never-payer
 last member and organizer-defaults-after-first-pot both end with every
@@ -401,6 +414,10 @@ trustline; frontend claim UI shipped with v4).
   per-circle parameter; native XLM (v1/v2) and a custom-asset SAC (v3
   ARISAN test asset) have been exercised on testnet, but no real
   stablecoin has.
+- Organizer approval / invite-only join (and member removal before start)
+  in the contract, replacing today's open join + frontend warning +
+  cancel-before-start mitigation. Needs a new deployment and testnet
+  proof; not rushed into the current judging window.
 - Randomized or auction-based payout order (some arisan groups bid for early
   turns); optional late fee that compensates the round's recipient.
 - Member reputation export usable across circles. Per-circle
@@ -437,9 +454,14 @@ trustline; frontend claim UI shipped with v4).
   `(members − 1) × contribution`, a first recipient who defaults is only
   covered up to the deposit; the withhold rule compensates later pots but
   cannot create money the deposit did not cover. Membership is still open
-  to anyone who knows the circle ID (no organizer approval/removal), the
-  organizer is still first in rotation (now deposit-covered), and there is
-  still no real-user pilot — all runs are self-operated testnet demos.
+  to anyone who knows the circle ID (no organizer approval/removal in the
+  v4 contract; the frontend mitigates with invite links, an
+  open-membership warning, and cancel-before-start with deposit refund,
+  and organizer approval / invite-only join is on the roadmap — it needs
+  a new deployment and proof run, deliberately not rushed into the
+  judging window), the organizer is still first in rotation (now
+  deposit-covered), and there is still no real-user pilot — all runs are
+  self-operated testnet demos.
 - Testnet demo, unaudited, no real funds.
 - **Wallet flow tested at the API-interface level and in the real extension.**
   On 25 Dec 2026 the frontend's Freighter code path (`isConnected` →
