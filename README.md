@@ -6,6 +6,7 @@ Built for Stellar Hacks: Full Orbit (DoraHacks), December 2026. Testnet demo —
 
 **Live demo:** https://punkrock77-eth.github.io/orbit-arisan/ (defaults to the v4 testnet contract, circle 0 — a completed default-enforcement demo where member 3 never paid)
 **Demo video (84s):** [docs/demo.mp4](docs/demo.mp4)
+**Judges:** [JUDGING.md](JUDGING.md) — two-minute evaluation path, test matrix, and the claim stated exactly as strong as the evidence.
 **License:** MIT (see [LICENSE](LICENSE))
 
 Note on the name: another testnet project also calls itself OrbitArisan (claimable balances + keeper agent). This submission is independent and different in mechanism: funds are escrowed by a Soroban contract (current v4 deployment `CD6MKPGS…IYA6RM`; v1–v3 deployments and proofs are kept below as history), payout is permissionless (`payout_round` by anyone, pot only to the next member in rotation), and there is no keeper holding or releasing funds. Same arisan idea, different trust model.
